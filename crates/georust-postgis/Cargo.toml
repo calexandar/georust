@@ -1,0 +1,23 @@
+[package]
+name = "georust-postgis"
+description = "PostGIS geometry reads and GeoJSON serialization spike for GeoRust."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+geo-types.workspace = true
+geojson.workspace = true
+geozero = { workspace = true, features = ["with-geo", "with-geojson", "with-postgis-sqlx"] }
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

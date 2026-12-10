@@ -1,0 +1,79 @@
+# GeoRust architecture overview
+
+GeoRust is split into a **control plane** and a **data plane**. The split is the
+main architectural constraint in the project: administration code must not
+become the geospatial engine, and geospatial code must not depend on Laravel
+models or request types.
+
+## Control plane
+
+The control plane is the existing Laravel for Rust application at the workspace
+root (`src/`). It owns:
+
+- users, organizations, memberships, roles, and permissions;
+- workspaces, datastores, datasets, layers, styles, and metadata;
+- encrypted connection configuration;
+- import and processing job orchestration;
+- configuration versioning and audit records;
+- the management REST API and the Inertia dashboard.
+
+It stores management metadata in PostgreSQL, but it does not execute spatial
+queries, parse OGC requests, render maps, or read geospatial file formats.
+
+## Data plane
+
+The data plane is native Rust. Phase 0 established three spike crates with real
+boundaries rather than a large speculative workspace:
+
+| Crate | Responsibility | Phase 0 spike |
+| --- | --- | --- |
+| `crates/georust-postgis` | Read spatial data from PostGIS | Read a geometry and its SRID, serialize it as GeoJSON |
+| `crates/georust-formats` | Inspect file-backed geospatial sources | GeoPackage, Shapefile, and GeoTIFF metadata through GDAL |
+| `crates/georust-geometry` | Geometry and CRS operations | Transform coordinates with native PROJ |
+
+These crates are framework-independent. A future deployable OGC server
+(`apps/geospatial-server`) will depend on them, beginning with OGC API - Features
+for PostGIS-backed vector layers.
+
+## Workspace layout
+
+```text
+georust/
+├── Cargo.toml                 # Laravel control plane package + Cargo workspace
+├── rust-toolchain.toml        # Pinned Rust toolchain
+├── src/                       # Laravel Rust control plane
+├── crates/
+│   ├── georust-formats/
+│   ├── georust-geometry/
+│   └── georust-postgis/
+├── database/                  # Control-plane migrations and seeders
+├── resources/js/              # Inertia + React dashboard
+├── docs/
+│   ├── adr/
+│   ├── architecture/
+│   └── development/
+└── tests/                     # Control-plane HTTP feature tests
+```
+
+Production crates for rendering, tiles, WMS, WFS, and raster access are added
+only when those capabilities begin, not as empty placeholders.
+
+## Communication and deployment
+
+Start with in-process crate calls from the control plane and the future OGC
+server. Introduce a separate worker only when import processing needs isolation,
+and an HTTP boundary only when the data plane needs an independent deployment.
+Do not add Redis or a message broker until a concrete cache, queue, or
+coordination requirement exists.
+
+## Phase 0 state
+
+- The control plane scaffold builds and its existing tests remain in place.
+- The native environment is documented for Windows development and Linux CI.
+- PostgreSQL 18 + PostGIS 3.7, GDAL 3.12, and PROJ are verified locally.
+- The three spike crates have automated tests. The PostGIS test runs when
+  `GEORUST_TEST_DATABASE_URL` is set; the GDAL and PROJ tests run when their
+  tools are on `PATH` or `GEORUST_GDAL_BIN` / `GEORUST_PROJ_BIN` is set.
+
+See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
+version and license review, and unresolved decisions.

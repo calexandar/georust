@@ -1,0 +1,80 @@
+name: CI
+
+on:
+    push:
+        branches: [main, master, 0.x]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    rust:
+        name: Rust
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Override .cargo/config.toml's shared local build-dir for rust-cache...
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/georust_test
+            GEORUST_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/georust_test
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Install native geospatial dependencies
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y postgresql postgresql-contrib postgis gdal-bin proj-bin
+                  sudo service postgresql start
+
+            - name: Create the PostGIS test database
+              run: |
+                  sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'password';"
+                  sudo -u postgres createdb georust_test
+                  sudo -u postgres psql -d georust_test -c "CREATE EXTENSION postgis;"
+
+            - uses: dtolnay/rust-toolchain@master
+              with:
+                  toolchain: 1.99.1
+                  components: rustfmt, clippy
+
+            - name: Check formatting
+              run: cargo fmt --all -- --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Lint
+              run: cargo clippy --workspace --all-targets -- -D warnings
+
+            - name: Test
+              run: cargo test --workspace
+
+    frontend:
+        name: Frontend
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Typecheck
+              run: npm run types:check
+
+            - name: Lint and format
+              run: npm run check
+
+            - name: Build assets
+              run: npm run build
