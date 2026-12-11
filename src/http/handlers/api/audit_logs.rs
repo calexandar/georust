@@ -13,8 +13,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Paginator<AuditLog>>> {
     guards::require_scope("audit:read")?;
     ensure_token_organization(organization.id)?;
-    user.authorize(AuditLogPolicy::view_any, &organization)
-        .await?;
+    user.authorize(AuditLogPolicy::view_any, &organization).await?;
 
     let logs = AuditLog::query()
         .filter(AuditLog::organization_id.eq(organization.id))

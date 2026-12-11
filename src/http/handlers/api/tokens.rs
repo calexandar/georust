@@ -17,8 +17,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Data<Vec<ApiToken>>>> {
     guards::require_scope("tokens:read")?;
     ensure_token_organization(organization.id)?;
-    user.authorize(ApiTokenPolicy::view_any, &organization)
-        .await?;
+    user.authorize(ApiTokenPolicy::view_any, &organization).await?;
 
     let tokens = ApiToken::query()
         .filter(ApiToken::organization_id.eq(organization.id))
@@ -59,13 +58,12 @@ pub async fn store(
 ) -> laravel::Result<Created<Data<serde_json::Value>>> {
     guards::require_scope("tokens:write")?;
     ensure_token_organization(organization.id)?;
-    user.authorize(ApiTokenPolicy::create, &organization)
-        .await?;
+    user.authorize(ApiTokenPolicy::create, &organization).await?;
 
     let (plain_text, hashed) = tokens::generate();
-    let expires_at =
-        form.expires_in_days
-            .map(|days| laravel::now().plus(days.days()).timestamp());
+    let expires_at = form
+        .expires_in_days
+        .map(|days| laravel::now().plus(days.days()).timestamp());
 
     let token = create!(ApiToken {
         organization_id: organization.id,
@@ -109,7 +107,10 @@ pub async fn destroy(
     user.authorize(ApiTokenPolicy::revoke, &token).await?;
 
     if token.revoked_at.is_none() {
-        update!(token { revoked_at: Some(laravel::now().timestamp()) }).await?;
+        update!(token {
+            revoked_at: Some(laravel::now().timestamp())
+        })
+        .await?;
 
         audit::record(
             user.id,

@@ -76,11 +76,7 @@ pub async fn register(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel
     // has somewhere useful to land.
     let name = format!("{}'s organization", user.name);
     let slug = crate::domain::organizations::unique_organization_slug(&name).await?;
-    let organization = create!(Organization {
-        name: name,
-        slug: slug,
-    })
-    .await?;
+    let organization = create!(Organization { name: name, slug: slug }).await?;
 
     create!(OrganizationMember {
         organization_id: organization.id,

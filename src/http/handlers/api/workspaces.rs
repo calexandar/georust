@@ -17,8 +17,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Data<Vec<Workspace>>>> {
     guards::require_scope("workspaces:read")?;
     ensure_token_organization(organization.id)?;
-    user.authorize(OrganizationPolicy::view, &organization)
-        .await?;
+    user.authorize(OrganizationPolicy::view, &organization).await?;
 
     let workspaces = Workspace::query()
         .filter(Workspace::organization_id.eq(organization.id))
@@ -60,8 +59,7 @@ pub async fn store(
 ) -> laravel::Result<Created<Data<Workspace>>> {
     guards::require_scope("workspaces:write")?;
     ensure_token_organization(organization.id)?;
-    user.authorize(WorkspacePolicy::create, &organization)
-        .await?;
+    user.authorize(WorkspacePolicy::create, &organization).await?;
 
     let base = form.slug.as_deref().unwrap_or(&form.name);
     let slug = orgs::unique_workspace_slug(organization.id, base).await?;

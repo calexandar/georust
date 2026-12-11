@@ -4,9 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::domain::{audit, organizations as orgs};
-use crate::models::{
-    Organization, OrganizationMember, OrganizationPolicy, Role, User, Workspace,
-};
+use crate::models::{Organization, OrganizationMember, OrganizationPolicy, Role, User, Workspace};
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     let memberships = OrganizationMember::query()
@@ -28,21 +26,14 @@ pub struct StoreOrganization {
     pub slug: Option<String>,
 }
 
-pub async fn store(
-    user: Authenticated<User>,
-    Valid(form): Valid<StoreOrganization>,
-) -> laravel::Result<Redirect> {
+pub async fn store(user: Authenticated<User>, Valid(form): Valid<StoreOrganization>) -> laravel::Result<Redirect> {
     let base = form.slug.as_deref().unwrap_or(&form.name);
     let slug = orgs::unique_organization_slug(base).await?;
     let name = form.name.clone();
     let user_id = user.id;
 
     let organization = db::transaction(async |_| -> laravel::Result<Organization> {
-        let organization = create!(Organization {
-            name: name,
-            slug: slug,
-        })
-        .await?;
+        let organization = create!(Organization { name: name, slug: slug }).await?;
 
         create!(OrganizationMember {
             organization_id: organization.id,
@@ -68,10 +59,7 @@ pub async fn store(
     Ok(Redirect::to(format!("/organizations/{}", organization.id)))
 }
 
-pub async fn show(
-    user: Authenticated<User>,
-    organization: Organization,
-) -> laravel::Result<Page> {
+pub async fn show(user: Authenticated<User>, organization: Organization) -> laravel::Result<Page> {
     user.authorize(OrganizationPolicy::view, &organization).await?;
 
     let memberships = OrganizationMember::query()
@@ -136,10 +124,7 @@ pub async fn update(
     Ok(Redirect::back())
 }
 
-pub async fn destroy(
-    user: Authenticated<User>,
-    organization: Organization,
-) -> laravel::Result<Redirect> {
+pub async fn destroy(user: Authenticated<User>, organization: Organization) -> laravel::Result<Redirect> {
     user.authorize(OrganizationPolicy::delete, &organization).await?;
 
     audit::record(

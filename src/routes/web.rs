@@ -36,14 +36,8 @@ pub fn routes(route: &mut Router) {
             members::destroy,
         );
 
-        route.post(
-            "/organizations/{organization}/workspaces",
-            workspaces::store,
-        );
-        route.get(
-            "/organizations/{organization}/workspaces/{workspace}",
-            workspaces::show,
-        );
+        route.post("/organizations/{organization}/workspaces", workspaces::store);
+        route.get("/organizations/{organization}/workspaces/{workspace}", workspaces::show);
         route.patch(
             "/organizations/{organization}/workspaces/{workspace}",
             workspaces::update,
@@ -53,23 +47,14 @@ pub fn routes(route: &mut Router) {
             workspaces::destroy,
         );
 
-        route.get(
-            "/organizations/{organization}/api-tokens",
-            api_tokens::index,
-        );
-        route.post(
-            "/organizations/{organization}/api-tokens",
-            api_tokens::store,
-        );
+        route.get("/organizations/{organization}/api-tokens", api_tokens::index);
+        route.post("/organizations/{organization}/api-tokens", api_tokens::store);
         route.delete(
             "/organizations/{organization}/api-tokens/{api_token}",
             api_tokens::destroy,
         );
 
-        route.get(
-            "/organizations/{organization}/audit-logs",
-            audit_logs::index,
-        );
+        route.get("/organizations/{organization}/audit-logs", audit_logs::index);
 
         route.get("/settings", settings::show);
         route.patch("/settings/profile", settings::update_profile);

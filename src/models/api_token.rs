@@ -30,10 +30,7 @@ pub struct ApiToken {
 
 impl ApiToken {
     pub fn has_scope(&self, scope: &str) -> bool {
-        self.scopes
-            .0
-            .iter()
-            .any(|granted| granted == "*" || granted == scope)
+        self.scopes.0.iter().any(|granted| granted == "*" || granted == scope)
     }
 }
 

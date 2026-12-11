@@ -4,16 +4,10 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::domain::{audit, organizations as orgs, tokens};
-use crate::models::{
-    ApiToken, ApiTokenPolicy, Organization, Role, User,
-};
+use crate::models::{ApiToken, ApiTokenPolicy, Organization, Role, User};
 
-pub async fn index(
-    user: Authenticated<User>,
-    organization: Organization,
-) -> laravel::Result<Page> {
-    user.authorize(ApiTokenPolicy::view_any, &organization)
-        .await?;
+pub async fn index(user: Authenticated<User>, organization: Organization) -> laravel::Result<Page> {
+    user.authorize(ApiTokenPolicy::view_any, &organization).await?;
 
     let role = orgs::role_for(user.id, organization.id)
         .await?
@@ -29,9 +23,7 @@ pub async fn index(
         query.filter(ApiToken::user_id.eq(user.id)).get().await?
     };
 
-    let can_manage = user
-        .can(ApiTokenPolicy::create, &organization)
-        .await?;
+    let can_manage = user.can(ApiTokenPolicy::create, &organization).await?;
 
     Ok(inertia::render(
         "api_tokens/Index",
@@ -72,13 +64,12 @@ pub async fn store(
     organization: Organization,
     Valid(form): Valid<StoreToken>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(ApiTokenPolicy::create, &organization)
-        .await?;
+    user.authorize(ApiTokenPolicy::create, &organization).await?;
 
     let (plain_text, hashed) = tokens::generate();
-    let expires_at =
-        form.expires_in_days
-            .map(|days| laravel::now().plus(days.days()).timestamp());
+    let expires_at = form
+        .expires_in_days
+        .map(|days| laravel::now().plus(days.days()).timestamp());
 
     let token = create!(ApiToken {
         organization_id: organization.id,
@@ -118,7 +109,10 @@ pub async fn destroy(
     user.authorize(ApiTokenPolicy::revoke, &token).await?;
 
     if token.revoked_at.is_none() {
-        update!(token { revoked_at: Some(laravel::now().timestamp()) }).await?;
+        update!(token {
+            revoked_at: Some(laravel::now().timestamp())
+        })
+        .await?;
 
         audit::record(
             user.id,
@@ -134,10 +128,7 @@ pub async fn destroy(
     Ok(Redirect::back())
 }
 
-pub fn ensure_token_belongs(
-    organization: &Organization,
-    token: &ApiToken,
-) -> laravel::Result<()> {
+pub fn ensure_token_belongs(organization: &Organization, token: &ApiToken) -> laravel::Result<()> {
     if token.organization_id == organization.id {
         Ok(())
     } else {

@@ -4,17 +4,14 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::domain::{audit, organizations as orgs};
-use crate::models::{
-    Organization, OrganizationPolicy, User, Workspace, WorkspacePolicy,
-};
+use crate::models::{Organization, OrganizationPolicy, User, Workspace, WorkspacePolicy};
 
 pub async fn store(
     user: Authenticated<User>,
     organization: Organization,
     Valid(form): Valid<StoreWorkspace>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(WorkspacePolicy::create, &organization)
-        .await?;
+    user.authorize(WorkspacePolicy::create, &organization).await?;
 
     let base = form.slug.as_deref().unwrap_or(&form.name);
     let slug = orgs::unique_workspace_slug(organization.id, base).await?;
@@ -145,10 +142,7 @@ pub async fn destroy(
     Ok(Redirect::to(format!("/organizations/{}", organization.id)))
 }
 
-pub fn ensure_workspace_belongs(
-    organization: &Organization,
-    workspace: &Workspace,
-) -> laravel::Result<()> {
+pub fn ensure_workspace_belongs(organization: &Organization, workspace: &Workspace) -> laravel::Result<()> {
     if workspace.organization_id == organization.id {
         Ok(())
     } else {

@@ -17,14 +17,8 @@ pub fn routes(route: &mut Router) {
             route.get("/organizations", api::organizations::index);
             route.get("/organizations/{organization}", api::organizations::show);
 
-            route.get(
-                "/organizations/{organization}/workspaces",
-                api::workspaces::index,
-            );
-            route.post(
-                "/organizations/{organization}/workspaces",
-                api::workspaces::store,
-            );
+            route.get("/organizations/{organization}/workspaces", api::workspaces::index);
+            route.post("/organizations/{organization}/workspaces", api::workspaces::store);
             route.get(
                 "/organizations/{organization}/workspaces/{workspace}",
                 api::workspaces::show,
@@ -38,22 +32,13 @@ pub fn routes(route: &mut Router) {
                 api::workspaces::destroy,
             );
 
-            route.get(
-                "/organizations/{organization}/api-tokens",
-                api::tokens::index,
-            );
-            route.post(
-                "/organizations/{organization}/api-tokens",
-                api::tokens::store,
-            );
+            route.get("/organizations/{organization}/api-tokens", api::tokens::index);
+            route.post("/organizations/{organization}/api-tokens", api::tokens::store);
             route.delete(
                 "/organizations/{organization}/api-tokens/{api_token}",
                 api::tokens::destroy,
             );
 
-            route.get(
-                "/organizations/{organization}/audit-logs",
-                api::audit_logs::index,
-            );
+            route.get("/organizations/{organization}/audit-logs", api::audit_logs::index);
         });
 }

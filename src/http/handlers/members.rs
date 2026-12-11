@@ -4,14 +4,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::domain::{audit, organizations as orgs};
-use crate::models::{
-    Organization, OrganizationMember, OrganizationPolicy, Role, User,
-};
+use crate::models::{Organization, OrganizationMember, OrganizationPolicy, Role, User};
 
-pub async fn index(
-    user: Authenticated<User>,
-    organization: Organization,
-) -> laravel::Result<Page> {
+pub async fn index(user: Authenticated<User>, organization: Organization) -> laravel::Result<Page> {
     user.authorize(OrganizationPolicy::view, &organization).await?;
 
     let memberships = OrganizationMember::query()
@@ -107,8 +102,7 @@ pub async fn update(
         .await?;
 
     let actor_role = actor_role(&user, &organization).await?;
-    if actor_role != Role::Owner && (membership.role != Role::Member || form.role != Role::Member)
-    {
+    if actor_role != Role::Owner && (membership.role != Role::Member || form.role != Role::Member) {
         laravel::abort!(403, "Only organization owners may change admin roles.");
     }
 
@@ -178,10 +172,7 @@ async fn actor_role(user: &User, organization: &Organization) -> laravel::Result
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn ensure_not_last_owner(
-    organization: &Organization,
-    membership: &OrganizationMember,
-) -> laravel::Result<()> {
+async fn ensure_not_last_owner(organization: &Organization, membership: &OrganizationMember) -> laravel::Result<()> {
     let owners = OrganizationMember::query()
         .filter(OrganizationMember::organization_id.eq(organization.id))
         .filter(OrganizationMember::role.eq(Role::Owner))
@@ -195,10 +186,7 @@ async fn ensure_not_last_owner(
     Ok(())
 }
 
-pub fn ensure_member_belongs(
-    organization: &Organization,
-    membership: &OrganizationMember,
-) -> laravel::Result<()> {
+pub fn ensure_member_belongs(organization: &Organization, membership: &OrganizationMember) -> laravel::Result<()> {
     if membership.organization_id == organization.id {
         Ok(())
     } else {

@@ -26,10 +26,7 @@ impl RequestGuard for ApiTokenGuard {
         let Some(token) = ApiToken::query()
             .filter(ApiToken::token_hash.eq(tokens::hash(bearer)))
             .filter(ApiToken::revoked_at.is_null())
-            .filter(
-                ApiToken::expires_at.is_null()
-                    | ApiToken::expires_at.gt(laravel::now().timestamp()),
-            )
+            .filter(ApiToken::expires_at.is_null() | ApiToken::expires_at.gt(laravel::now().timestamp()))
             .first()
             .await?
         else {
@@ -45,8 +42,7 @@ impl RequestGuard for ApiTokenGuard {
 }
 
 pub fn token_id() -> laravel::Result<u64> {
-    laravel::context::get_hidden(TOKEN_ID)
-        .ok_or_else(|| laravel::abort_with(401, "The API token context is missing."))
+    laravel::context::get_hidden(TOKEN_ID).ok_or_else(|| laravel::abort_with(401, "The API token context is missing."))
 }
 
 pub fn token_organization_id() -> laravel::Result<u64> {
@@ -59,9 +55,7 @@ pub fn token_scopes() -> Vec<String> {
 }
 
 pub fn token_has_scope(scope: &str) -> bool {
-    token_scopes()
-        .iter()
-        .any(|granted| granted == "*" || granted == scope)
+    token_scopes().iter().any(|granted| granted == "*" || granted == scope)
 }
 
 pub fn require_scope(scope: &str) -> laravel::Result<()> {
