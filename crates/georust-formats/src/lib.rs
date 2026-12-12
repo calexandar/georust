@@ -72,6 +72,7 @@ pub struct RasterDataset {
     pub epsg: Option<i32>,
     pub wkt: Option<String>,
     pub geo_transform: Option<[f64; 6]>,
+    pub extent: Option<[f64; 4]>,
     pub bands: Vec<RasterBand>,
 }
 
@@ -85,8 +86,13 @@ pub struct RasterBand {
 /// Inspect a vector dataset with GDAL's `ogrinfo -json` output.
 pub fn inspect_vector(path: impl AsRef<Path>) -> Result<VectorDataset, FormatError> {
     let path = path.as_ref().to_string_lossy();
-    let value = run_json("ogrinfo", &["-ro", "-so", "-al", "-json", &path])?;
-    let info: OgrInfo = serde_json::from_value(value).map_err(|source| FormatError::Json {
+    let json = run_json("ogrinfo", &["-ro", "-so", "-al", "-json", &path])?;
+    parse_vector_json(&json)
+}
+
+/// Parse the JSON that `ogrinfo -ro -so -al -json <path>` writes to stdout.
+pub fn parse_vector_json(json: &str) -> Result<VectorDataset, FormatError> {
+    let info: OgrInfo = serde_json::from_str(json).map_err(|source| FormatError::Json {
         tool: "ogrinfo".to_owned(),
         source,
     })?;
@@ -136,8 +142,13 @@ pub fn inspect_vector(path: impl AsRef<Path>) -> Result<VectorDataset, FormatErr
 /// Inspect a raster dataset with GDAL's `gdalinfo -json` output.
 pub fn inspect_raster(path: impl AsRef<Path>) -> Result<RasterDataset, FormatError> {
     let path = path.as_ref().to_string_lossy();
-    let value = run_json("gdalinfo", &["-json", &path])?;
-    let info: GdalInfo = serde_json::from_value(value).map_err(|source| FormatError::Json {
+    let json = run_json("gdalinfo", &["-json", &path])?;
+    parse_raster_json(&json)
+}
+
+/// Parse the JSON that `gdalinfo -json <path>` writes to stdout.
+pub fn parse_raster_json(json: &str) -> Result<RasterDataset, FormatError> {
+    let info: GdalInfo = serde_json::from_str(json).map_err(|source| FormatError::Json {
         tool: "gdalinfo".to_owned(),
         source,
     })?;
@@ -180,6 +191,9 @@ pub fn inspect_raster(path: impl AsRef<Path>) -> Result<RasterDataset, FormatErr
             None
         }
     });
+    let extent = geo_transform.and_then(|transform| {
+        raster_extent(transform, i64::try_from(width).ok()?, i64::try_from(height).ok()?)
+    });
 
     Ok(RasterDataset {
         driver: info.driver_short_name,
@@ -188,6 +202,7 @@ pub fn inspect_raster(path: impl AsRef<Path>) -> Result<RasterDataset, FormatErr
         epsg,
         wkt,
         geo_transform,
+        extent,
         bands: info
             .bands
             .into_iter()
@@ -200,8 +215,8 @@ pub fn inspect_raster(path: impl AsRef<Path>) -> Result<RasterDataset, FormatErr
     })
 }
 
-fn run_json(tool: &str, args: &[&str]) -> Result<serde_json::Value, FormatError> {
-    let output = Command::new(tool_command(tool))
+fn run_json(tool: &str, args: &[&str]) -> Result<String, FormatError> {
+    let output = Command::new(tool_path(tool))
         .args(args)
         .output()
         .map_err(|source| match source.kind() {
@@ -223,13 +238,11 @@ fn run_json(tool: &str, args: &[&str]) -> Result<serde_json::Value, FormatError>
         });
     }
 
-    serde_json::from_slice(&output.stdout).map_err(|source| FormatError::Json {
-        tool: tool.to_owned(),
-        source,
-    })
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn tool_command(tool: &str) -> PathBuf {
+/// Resolve a GDAL tool name, honoring `GEORUST_GDAL_BIN` when GDAL is not on `PATH`.
+pub fn tool_path(tool: &str) -> PathBuf {
     match std::env::var_os("GEORUST_GDAL_BIN") {
         Some(dir) => {
             let mut path = PathBuf::from(dir);
@@ -242,6 +255,38 @@ fn tool_command(tool: &str) -> PathBuf {
         }
         None => PathBuf::from(tool),
     }
+}
+
+/// Compute the geographic extent of a north-up or rotated raster from its affine transform.
+fn raster_extent(transform: [f64; 6], width: i64, height: i64) -> Option<[f64; 4]> {
+    let [origin_x, pixel_width, row_rotation, origin_y, column_rotation, pixel_height] = transform;
+    let width = f64::from(i32::try_from(width).ok()?);
+    let height = f64::from(i32::try_from(height).ok()?);
+
+    let corner = |column: f64, row: f64| {
+        (
+            origin_x + column * pixel_width + row * row_rotation,
+            origin_y + column * column_rotation + row * pixel_height,
+        )
+    };
+
+    let corners = [corner(0.0, 0.0), corner(width, 0.0), corner(0.0, height), corner(width, height)];
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+
+    for (x, y) in corners {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x);
+        max_y = max_y.max(y);
+    }
+
+    Some([min_x, min_y, max_x, max_y])
 }
 
 fn four_values(values: &[f64]) -> Option<[f64; 4]> {
