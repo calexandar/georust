@@ -191,9 +191,8 @@ pub fn parse_raster_json(json: &str) -> Result<RasterDataset, FormatError> {
             None
         }
     });
-    let extent = geo_transform.and_then(|transform| {
-        raster_extent(transform, i64::try_from(width).ok()?, i64::try_from(height).ok()?)
-    });
+    let extent = geo_transform
+        .and_then(|transform| raster_extent(transform, i64::try_from(width).ok()?, i64::try_from(height).ok()?));
 
     Ok(RasterDataset {
         driver: info.driver_short_name,
@@ -259,7 +258,14 @@ pub fn tool_path(tool: &str) -> PathBuf {
 
 /// Compute the geographic extent of a north-up or rotated raster from its affine transform.
 fn raster_extent(transform: [f64; 6], width: i64, height: i64) -> Option<[f64; 4]> {
-    let [origin_x, pixel_width, row_rotation, origin_y, column_rotation, pixel_height] = transform;
+    let [
+        origin_x,
+        pixel_width,
+        row_rotation,
+        origin_y,
+        column_rotation,
+        pixel_height,
+    ] = transform;
     let width = f64::from(i32::try_from(width).ok()?);
     let height = f64::from(i32::try_from(height).ok()?);
 
@@ -270,7 +276,12 @@ fn raster_extent(transform: [f64; 6], width: i64, height: i64) -> Option<[f64; 4
         )
     };
 
-    let corners = [corner(0.0, 0.0), corner(width, 0.0), corner(0.0, height), corner(width, height)];
+    let corners = [
+        corner(0.0, 0.0),
+        corner(width, 0.0),
+        corner(0.0, height),
+        corner(width, height),
+    ];
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;

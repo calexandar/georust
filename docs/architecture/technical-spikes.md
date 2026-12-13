@@ -123,12 +123,12 @@ application binary.
 
 ## Open decisions
 
-1. **GDAL Rust binding.** `gdal-sys 0.12` ships bindings through GDAL 3.11, while
-   the verified Windows install is GDAL 3.12.1. The Windows MSI does not include
-   `gdal_i.lib`, which the MSVC build needs. Phase 0 therefore keeps GDAL behind
-   a process boundary. Phase 2 must either (a) build bindings against the
-   installed GDAL, (b) pin a GDAL version with published bindings and import
-   libraries, or (c) keep the CLI boundary and accept its overhead.
+1. **GDAL Rust binding — resolved in Phase 2.** `gdal-sys 0.12` ships bindings
+   through GDAL 3.11, while the verified Windows install is GDAL 3.12.1. The
+   Windows MSI does not include `gdal_i.lib`, which the MSVC build needs. Phase 2
+   keeps the CLI boundary (option c): `georust-formats` parses
+   `ogrinfo`/`gdalinfo -json` output, and imports invoke `ogr2ogr`. Revisit this
+   only if per-call process overhead becomes measurable.
 2. **`sqlx` 0.9.** `sqlx 0.9.1` would require bypassing GeoZero's PostGIS
    adapter, which currently depends on `sqlx 0.8`. Stay on 0.8 until GeoZero
    supports 0.9 or a raw WKB path is justified.
@@ -138,8 +138,9 @@ application binary.
 4. **Native packaging.** Windows developers currently install GDAL/PROJ
    separately. Decide later whether to vendor a minimal GDAL build or require a
    documented system install in production.
-5. **Windows CI.** CI covers Linux. A Windows job is deferred until the GDAL
-   linking decision is settled.
+5. **Windows CI.** CI covers Linux. A Windows job is still deferred because the
+   native GDAL/PROJ install is not automated; the CLI boundary removes the
+   linking blocker.
 
 ## Reproducing the full check
 

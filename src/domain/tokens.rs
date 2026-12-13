@@ -1,9 +1,14 @@
 use sha2::{Digest, Sha256};
 
-pub const SCOPES: [&str; 6] = [
+pub const SCOPES: [&str; 11] = [
     "organizations:read",
     "workspaces:read",
     "workspaces:write",
+    "datastores:read",
+    "datastores:write",
+    "datasets:read",
+    "imports:read",
+    "imports:write",
     "tokens:read",
     "tokens:write",
     "audit:read",

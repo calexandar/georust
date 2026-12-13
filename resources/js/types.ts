@@ -75,4 +75,80 @@ export interface SharedProps {
     };
 }
 
+export type DatastoreKind = 'postgis' | 'file';
+export type DatasetKind = 'vector' | 'raster';
+export type ImportStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface Datastore {
+    id: number;
+    organization_id: number;
+    name: string;
+    kind: DatastoreKind;
+    file_path: string | null;
+    file_name: string | null;
+    file_format: string | null;
+    last_tested_at: string | null;
+    last_error: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface DatasetAttribute {
+    name: string;
+    field_type: string;
+    nullable: boolean | null;
+}
+
+export interface DatasetSource {
+    type: 'postgis' | 'file';
+    schema?: string;
+    table?: string;
+    geometry_column?: string;
+    layer?: string | null;
+}
+
+export interface RasterBandInfo {
+    index: number;
+    data_type: string;
+    nodata: number | null;
+}
+
+export interface RasterInfo {
+    width: number;
+    height: number;
+    bands: RasterBandInfo[];
+}
+
+export interface Dataset {
+    id: number;
+    datastore_id: number;
+    name: string;
+    kind: DatasetKind;
+    source: DatasetSource;
+    geometry_type: string | null;
+    feature_count: number | null;
+    srid: number | null;
+    crs_wkt: string | null;
+    extent: [number, number, number, number] | null;
+    attributes: DatasetAttribute[];
+    raster: RasterInfo | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface Import {
+    id: number;
+    dataset_id: number;
+    target_datastore_id: number;
+    status: ImportStatus;
+    target_schema: string;
+    target_table: string;
+    progress: number;
+    error: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
 export const ROLES: Role[] = ['owner', 'admin', 'member'];

@@ -77,6 +77,9 @@ export default function Show({
                         <Link href={`/organizations/${organization.id}/members`} className={buttonSecondary}>
                             Members
                         </Link>
+                        <Link href={`/organizations/${organization.id}/datastores`} className={buttonSecondary}>
+                            Datastores
+                        </Link>
                         <Link href={`/organizations/${organization.id}/api-tokens`} className={buttonSecondary}>
                             API tokens
                         </Link>

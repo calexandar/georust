@@ -1,8 +1,10 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    api_tokens, audit_logs, auth, dashboard, members, organizations, settings, welcome, workspaces,
+    api_tokens, audit_logs, auth, dashboard, dataset_imports, datasets, datastore_connection_tests,
+    datastore_discoveries, datastores, import_cancellations, members, organizations, settings, welcome, workspaces,
 };
 
 pub fn routes(route: &mut Router) {
@@ -55,6 +57,39 @@ pub fn routes(route: &mut Router) {
         );
 
         route.get("/organizations/{organization}/audit-logs", audit_logs::index);
+
+        route.get("/organizations/{organization}/datastores", datastores::index);
+        route.post("/organizations/{organization}/datastores", datastores::store);
+        route
+            .post("/organizations/{organization}/datastores/files", datastores::store_file)
+            .middleware(LimitUploads::megabytes(512));
+        route.get("/organizations/{organization}/datastores/{datastore}", datastores::show);
+        route.patch(
+            "/organizations/{organization}/datastores/{datastore}",
+            datastores::update,
+        );
+        route.delete(
+            "/organizations/{organization}/datastores/{datastore}",
+            datastores::destroy,
+        );
+        route.post(
+            "/organizations/{organization}/datastores/{datastore}/connection-tests",
+            datastore_connection_tests::store,
+        );
+        route.post(
+            "/organizations/{organization}/datastores/{datastore}/discoveries",
+            datastore_discoveries::store,
+        );
+
+        route.get("/organizations/{organization}/datasets/{dataset}", datasets::show);
+        route.post(
+            "/organizations/{organization}/datasets/{dataset}/imports",
+            dataset_imports::store,
+        );
+        route.post(
+            "/organizations/{organization}/imports/{import}/cancellations",
+            import_cancellations::store,
+        );
 
         route.get("/settings", settings::show);
         route.patch("/settings/profile", settings::update_profile);

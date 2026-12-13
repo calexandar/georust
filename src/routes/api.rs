@@ -40,5 +40,38 @@ pub fn routes(route: &mut Router) {
             );
 
             route.get("/organizations/{organization}/audit-logs", api::audit_logs::index);
+
+            route.get("/organizations/{organization}/datastores", api::datastores::index);
+            route.post("/organizations/{organization}/datastores", api::datastores::store);
+            route.get(
+                "/organizations/{organization}/datastores/{datastore}",
+                api::datastores::show,
+            );
+            route.delete(
+                "/organizations/{organization}/datastores/{datastore}",
+                api::datastores::destroy,
+            );
+            route.post(
+                "/organizations/{organization}/datastores/{datastore}/connection-tests",
+                api::datastores::test,
+            );
+            route.post(
+                "/organizations/{organization}/datastores/{datastore}/discoveries",
+                api::datastores::discover,
+            );
+
+            route.get("/organizations/{organization}/datasets", api::datasets::index);
+            route.get("/organizations/{organization}/datasets/{dataset}", api::datasets::show);
+            route.post(
+                "/organizations/{organization}/datasets/{dataset}/imports",
+                api::datasets::store_import,
+            );
+
+            route.get("/organizations/{organization}/imports", api::imports::index);
+            route.get("/organizations/{organization}/imports/{import}", api::imports::show);
+            route.post(
+                "/organizations/{organization}/imports/{import}/cancellations",
+                api::imports::cancel,
+            );
         });
 }

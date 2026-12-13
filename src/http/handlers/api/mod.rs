@@ -1,4 +1,7 @@
 pub mod audit_logs;
+pub mod datasets;
+pub mod datastores;
+pub mod imports;
 pub mod me;
 pub mod organizations;
 pub mod tokens;

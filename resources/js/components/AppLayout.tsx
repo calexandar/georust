@@ -13,6 +13,7 @@ export default function AppLayout({ title, children }: { title: string; children
     const { props, url, flash } = usePage<SharedProps>();
     const user = props.auth.user;
     const toast = typeof flash.toast === 'string' ? flash.toast : null;
+    const error = typeof flash.error === 'string' ? flash.error : null;
 
     return (
         <>
@@ -86,6 +87,15 @@ export default function AppLayout({ title, children }: { title: string; children
                             className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
                         >
                             {toast ?? props.status}
+                        </div>
+                    )}
+
+                    {error && (
+                        <div
+                            role="alert"
+                            className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                        >
+                            {error}
                         </div>
                     )}
 

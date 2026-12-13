@@ -1,7 +1,11 @@
 #![allow(dead_code)]
 
 use app::domain::tokens;
-use app::models::{ApiToken, Organization, OrganizationMember, Role, User, Workspace};
+use app::geospatial::{DatasetAttribute, DatasetKind, DatasetSource, FileFormat, PostgisCredentials, RasterInfo};
+use app::models::{
+    ApiToken, Dataset, Datastore, DatastoreKind, Import, ImportStatus, Organization, OrganizationMember, Role, User,
+    Workspace,
+};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::Dates;
@@ -94,4 +98,90 @@ pub async fn audit_actions(organization_id: u64) -> laravel::Result<Vec<String>>
 
 pub fn timestamp_in_the_past() -> Timestamp {
     laravel::now().minus(1.hours()).timestamp()
+}
+
+pub async fn make_postgis_datastore(organization: &Organization, name: &str) -> laravel::Result<Datastore> {
+    create!(Datastore {
+        organization_id: organization.id,
+        name,
+        kind: DatastoreKind::Postgis,
+        credentials: (PostgisCredentials {
+            host: "127.0.0.1".to_owned(),
+            port: 5432,
+            database: "laravel".to_owned(),
+            username: "postgres".to_owned(),
+            password: "postgres-secret".to_owned(),
+            ssl_mode: None,
+        }),
+        last_tested_at: Some(laravel::now().timestamp()),
+    })
+    .await
+}
+
+pub async fn make_file_datastore(
+    organization: &Organization,
+    name: &str,
+    file_name: &str,
+    format: FileFormat,
+    file_path: &str,
+) -> laravel::Result<Datastore> {
+    create!(Datastore {
+        organization_id: organization.id,
+        name,
+        kind: DatastoreKind::File,
+        file_path: file_path.to_owned(),
+        file_name: file_name.to_owned(),
+        file_format: Some(format.as_str().to_owned()),
+        last_tested_at: Some(laravel::now().timestamp()),
+    })
+    .await
+}
+
+pub async fn make_vector_dataset(datastore: &Datastore, name: &str, layer: &str) -> laravel::Result<Dataset> {
+    create!(Dataset {
+        datastore_id: datastore.id,
+        name,
+        kind: DatasetKind::Vector,
+        source: db::Json(DatasetSource::File {
+            layer: Some(layer.to_owned()),
+        }),
+        geometry_type: Some("Point".to_owned()),
+        feature_count: Some(12),
+        srid: Some(4326),
+        extent: Some(db::Json([-123.0, 45.0, -122.0, 46.0])),
+        attributes: db::Json(vec![DatasetAttribute {
+            name: "name".to_owned(),
+            field_type: "String".to_owned(),
+            nullable: Some(true),
+        }]),
+    })
+    .await
+}
+
+pub async fn make_raster_dataset(datastore: &Datastore, name: &str) -> laravel::Result<Dataset> {
+    create!(Dataset {
+        datastore_id: datastore.id,
+        name,
+        kind: DatasetKind::Raster,
+        source: db::Json(DatasetSource::File { layer: None }),
+        srid: Some(4326),
+        extent: Some(db::Json([-123.0, 45.0, -122.0, 46.0])),
+        raster: Some(db::Json(RasterInfo {
+            width: 512,
+            height: 256,
+            bands: Vec::new(),
+        })),
+    })
+    .await
+}
+
+pub async fn make_pending_import(dataset: &Dataset, target: &Datastore) -> laravel::Result<Import> {
+    create!(Import {
+        dataset_id: dataset.id,
+        target_datastore_id: target.id,
+        status: ImportStatus::Pending,
+        target_schema: "public",
+        target_table: "places",
+    })
+    .await
 }

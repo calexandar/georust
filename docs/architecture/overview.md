@@ -17,8 +17,10 @@ root (`src/`). It owns:
 - configuration versioning and audit records;
 - the management REST API and the Inertia dashboard.
 
-It stores management metadata in PostgreSQL, but it does not execute spatial
-queries, parse OGC requests, render maps, or read geospatial file formats.
+It stores management metadata in PostgreSQL. Since Phase 2 it also orchestrates
+metadata discovery and imports: read-only catalog queries against PostGIS, GDAL
+command-line inspection of stored files, and `ogr2ogr` import jobs. It does not
+serve features, parse OGC requests, render maps, or stream spatial data.
 
 ## Data plane
 
@@ -75,5 +77,20 @@ coordination requirement exists.
   `GEORUST_TEST_DATABASE_URL` is set; the GDAL and PROJ tests run when their
   tools are on `PATH` or `GEORUST_GDAL_BIN` / `GEORUST_PROJ_BIN` is set.
 
+## Phase 2 state
+
+- Datastores model PostGIS connections and privately stored files, with
+  encrypted credentials, safe connection errors, and organization ownership.
+- PostGIS discovery reports spatial tables, geometry columns and types,
+  attributes, SRID/CRS, feature counts, and extents without reading feature
+  rows. File discovery does the same through GDAL metadata tools.
+- Vector files can be imported into PostGIS by a queued job that exposes
+  progress, supports cancellation, and replaces the target table on retry.
+- The dashboard manages datastores, shows dataset metadata, starts imports, and
+  polls active imports. The management API exposes basic datastore, dataset,
+  and import endpoints with dedicated token scopes.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
-version and license review, and unresolved decisions.
+version and license review, and unresolved decisions, and
+[`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
+for the Phase 2 decisions.
