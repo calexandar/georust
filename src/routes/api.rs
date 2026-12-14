@@ -60,6 +60,24 @@ pub fn routes(route: &mut Router) {
                 api::datastores::discover,
             );
 
+            route.get("/organizations/{organization}/layers", api::layers::index);
+            route.post("/organizations/{organization}/layers", api::layers::store);
+            route.get("/organizations/{organization}/layers/{layer}", api::layers::show);
+            route.patch("/organizations/{organization}/layers/{layer}", api::layers::update);
+            route.delete("/organizations/{organization}/layers/{layer}", api::layers::destroy);
+            route.post(
+                "/organizations/{organization}/layers/{layer}/publications",
+                api::layers::publish,
+            );
+            route.delete(
+                "/organizations/{organization}/layers/{layer}/publications",
+                api::layers::unpublish,
+            );
+            route.patch(
+                "/organizations/{organization}/layers/{layer}/availability",
+                api::layers::set_availability,
+            );
+
             route.get("/organizations/{organization}/datasets", api::datasets::index);
             route.get("/organizations/{organization}/datasets/{dataset}", api::datasets::show);
             route.post(

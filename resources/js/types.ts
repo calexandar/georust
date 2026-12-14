@@ -151,4 +151,40 @@ export interface Import {
     updated_at: string;
 }
 
+export interface LayerConfiguration {
+    name: string;
+    title: string;
+    abstract_text: string | null;
+    keywords: string[];
+    attribution: string | null;
+    bounds: [number, number, number, number] | null;
+    native_srid: number | null;
+    output_srids: number[];
+    exposed_attributes: string[];
+    default_limit: number;
+    max_limit: number;
+    default_style: string | null;
+}
+
+export interface Layer extends LayerConfiguration {
+    id: number;
+    public_id: string;
+    organization_id: number;
+    dataset_id: number;
+    enabled: boolean;
+    published_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface LayerVersion {
+    id: number;
+    layer_id: number;
+    version: number;
+    configuration: LayerConfiguration;
+    created_by_user_id: number | null;
+    created_at: string;
+    updated_at: string;
+}
+
 export const ROLES: Role[] = ['owner', 'admin', 'member'];

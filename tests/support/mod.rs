@@ -185,3 +185,24 @@ pub async fn make_pending_import(dataset: &Dataset, target: &Datastore) -> larav
     })
     .await
 }
+
+pub async fn make_layer(
+    organization: &Organization,
+    dataset: &Dataset,
+    author: &User,
+    name: &str,
+) -> laravel::Result<app::models::Layer> {
+    app::domain::layers::create(
+        author.id,
+        organization.id,
+        dataset,
+        app::domain::layers::LayerDraft {
+            name: name.to_owned(),
+            title: name.to_owned(),
+            default_limit: 100,
+            max_limit: 1_000,
+            ..Default::default()
+        },
+    )
+    .await
+}

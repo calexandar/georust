@@ -4,7 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     api_tokens, audit_logs, auth, dashboard, dataset_imports, datasets, datastore_connection_tests,
-    datastore_discoveries, datastores, import_cancellations, members, organizations, settings, welcome, workspaces,
+    datastore_discoveries, datastores, import_cancellations, layer_availability, layer_publications, layers, members,
+    organizations, settings, welcome, workspaces,
 };
 
 pub fn routes(route: &mut Router) {
@@ -79,6 +80,25 @@ pub fn routes(route: &mut Router) {
         route.post(
             "/organizations/{organization}/datastores/{datastore}/discoveries",
             datastore_discoveries::store,
+        );
+
+        route.get("/organizations/{organization}/layers", layers::index);
+        route.post("/organizations/{organization}/layers", layers::store);
+        route.get("/organizations/{organization}/layers/{layer}", layers::show);
+        route.patch("/organizations/{organization}/layers/{layer}", layers::update);
+        route.delete("/organizations/{organization}/layers/{layer}", layers::destroy);
+        route.get("/organizations/{organization}/layers/{layer}/preview", layers::preview);
+        route.post(
+            "/organizations/{organization}/layers/{layer}/publications",
+            layer_publications::store,
+        );
+        route.delete(
+            "/organizations/{organization}/layers/{layer}/publications",
+            layer_publications::destroy,
+        );
+        route.patch(
+            "/organizations/{organization}/layers/{layer}/availability",
+            layer_availability::update,
         );
 
         route.get("/organizations/{organization}/datasets/{dataset}", datasets::show);

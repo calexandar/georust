@@ -90,7 +90,24 @@ coordination requirement exists.
   polls active imports. The management API exposes basic datastore, dataset,
   and import endpoints with dedicated token scopes.
 
+## Phase 3 state
+
+- Layers reference datasets without copying features. Metadata, native and
+  output CRS, exposed attributes, limits, bounds, and a style key are validated
+  against the source dataset.
+- Every configuration change appends an immutable version snapshot, and
+  creation, updates, publication, availability changes, and deletion are
+  recorded in the audit log.
+- A single publication gate requires a layer to be both enabled and published.
+  Disabled or unpublished layers are treated as missing by the public lookup
+  used by future data-plane services.
+- The dashboard lists layers, edits and previews their validated metadata and
+  schema, and controls publication and availability. The management API exposes
+  equivalent endpoints with `layers:read` and `layers:write` scopes.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
-version and license review, and unresolved decisions, and
+version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
-for the Phase 2 decisions.
+for the Phase 2 decisions, and
+[`docs/adr/0005-layer-publishing-and-configuration.md`](../adr/0005-layer-publishing-and-configuration.md)
+for the Phase 3 decisions.
