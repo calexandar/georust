@@ -253,7 +253,11 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
             "conformsTo.2",
             "http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/oas30",
         )
-        .assert_json_count_at("conformsTo", 3);
+        .assert_json_path(
+            "conformsTo.3",
+            "http://www.opengis.net/spec/ogcapi-features-2/1.0/conf/crs",
+        )
+        .assert_json_count_at("conformsTo", 4);
 
     let api = app.get("/api").await;
     api.assert_ok()
@@ -263,6 +267,14 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
     assert_eq!(document["openapi"], "3.0.3");
     assert!(document["paths"]["/collections/{collectionId}/items"].is_object());
     assert!(document["paths"]["/collections/{collectionId}/items/{featureId}"].is_object());
+    assert!(document["components"]["parameters"]["BboxCrs"].is_object());
+    assert_eq!(
+        document["components"]["parameters"]["Crs"]["schema"]["enum"]
+            .as_array()
+            .expect("the CRS enum should be an array")
+            .len(),
+        3
+    );
 }
 
 #[laravel::test]
@@ -293,6 +305,9 @@ async fn lists_describes_and_serves_features_from_published_layers(app: Applicat
         .assert_json_path("collections.0.title", "Published features")
         .assert_json_path("collections.0.itemType", "feature")
         .assert_json_path("collections.0.crs.0", "http://www.opengis.net/def/crs/OGC/1.3/CRS84")
+        .assert_json_path("collections.0.crs.1", "http://www.opengis.net/def/crs/EPSG/0/4326")
+        .assert_json_path("collections.0.crs.2", "http://www.opengis.net/def/crs/EPSG/0/3857")
+        .assert_json_count_at("collections.0.crs", 3)
         .assert_json_path("collections.0.storageCrs", "http://www.opengis.net/def/crs/EPSG/0/4326");
 
     app.get(format!("/collections/{collection_id}"))
@@ -483,10 +498,33 @@ async fn filters_features_by_bbox_and_validates_parameters(app: Application) -> 
     names.sort();
     assert_eq!(names, vec!["London".to_owned(), "Paris".to_owned()]);
 
+    let epsg_4326 = "http://www.opengis.net/def/crs/EPSG/0/4326";
+    let authority_order = app
+        .get(format!(
+            "/collections/{collection_id}/items?bbox=48,2,49,3&bbox-crs={epsg_4326}"
+        ))
+        .await
+        .assert_ok()
+        .assert_json_path("numberMatched", 1)
+        .assert_json_path("features.0.properties.name", "Paris")
+        .json();
+    assert_eq!(feature_ids(&authority_order), vec!["1".to_owned()]);
+
+    let epsg_3857 = "http://www.opengis.net/def/crs/EPSG/0/3857";
+    app.get(format!(
+        "/collections/{collection_id}/items?bbox=261000,6250000,262500,6252000&bbox-crs={epsg_3857}"
+    ))
+    .await
+    .assert_ok()
+    .assert_json_path("numberMatched", 1)
+    .assert_json_path("features.0.properties.name", "Paris");
+
     for query in [
         "bbox=1,2,3",
         "bbox=a,b,c,d",
         "bbox=10,0,-10,20",
+        "bbox=95,0,96,1&bbox-crs=http://www.opengis.net/def/crs/EPSG/0/4326",
+        "bbox=-10,35,10,60&bbox-crs=http://www.opengis.net/def/crs/EPSG/0/2154",
         "limit=0",
         "limit=501",
         "limit=ten",
@@ -542,7 +580,7 @@ async fn serves_mixed_geometry_types_and_null_geometries(app: Application) -> la
 }
 
 #[laravel::test]
-async fn advertises_crs84_output_and_rejects_other_crs_values(app: Application) -> laravel::Result<()> {
+async fn serves_supported_crs_values_in_authority_axis_order(app: Application) -> laravel::Result<()> {
     let Some(fixture) = setup(
         POINT_DDL,
         &[("name", "String", false)],
@@ -558,21 +596,53 @@ async fn advertises_crs84_output_and_rejects_other_crs_values(app: Application) 
 
     let collection_id = fixture.layer.public_id.to_string();
     let crs84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
-    let content_crs = format!("<{crs84}>");
+    let epsg_4326 = "http://www.opengis.net/def/crs/EPSG/0/4326";
+    let epsg_3857 = "http://www.opengis.net/def/crs/EPSG/0/3857";
 
-    app.get(format!("/collections/{collection_id}/items?crs={crs84}"))
+    app.get(format!("/collections/{collection_id}/items"))
         .await
         .assert_ok()
-        .assert_header("content-crs", &content_crs);
+        .assert_header("content-crs", &format!("<{crs84}>"))
+        .assert_json_path_where("features.0.geometry.coordinates.0", |x: f64| (x - 2.3522).abs() < 1e-9)
+        .assert_json_path_where("features.0.geometry.coordinates.1", |y: f64| (y - 48.8566).abs() < 1e-9);
 
-    app.get(format!("/collections/{collection_id}/items/1?crs={crs84}"))
+    app.get(format!("/collections/{collection_id}/items?crs={epsg_4326}"))
         .await
         .assert_ok()
-        .assert_header("content-crs", &content_crs);
+        .assert_header("content-crs", &format!("<{epsg_4326}>"))
+        .assert_json_path_where("features.0.geometry.coordinates.0", |latitude: f64| {
+            (latitude - 48.8566).abs() < 1e-9
+        })
+        .assert_json_path_where("features.0.geometry.coordinates.1", |longitude: f64| {
+            (longitude - 2.3522).abs() < 1e-9
+        });
+
+    app.get(format!("/collections/{collection_id}/items?crs={epsg_3857}"))
+        .await
+        .assert_ok()
+        .assert_header("content-crs", &format!("<{epsg_3857}>"))
+        .assert_json_path_where("features.0.geometry.coordinates.0", |x: f64| {
+            (x - 261_845.706_243_94).abs() < 0.01
+        })
+        .assert_json_path_where("features.0.geometry.coordinates.1", |y: f64| {
+            (y - 6_250_564.349_543_13).abs() < 0.01
+        });
+
+    app.get(format!("/collections/{collection_id}/items/1?crs={epsg_4326}"))
+        .await
+        .assert_ok()
+        .assert_header("content-crs", &format!("<{epsg_4326}>"))
+        .assert_json_path_where("geometry.coordinates.0", |latitude: f64| {
+            (latitude - 48.8566).abs() < 1e-9
+        })
+        .assert_json_path_where("geometry.coordinates.1", |longitude: f64| {
+            (longitude - 2.3522).abs() < 1e-9
+        });
 
     for path in [
-        format!("/collections/{collection_id}/items?crs=http://www.opengis.net/def/crs/EPSG/0/3857"),
-        format!("/collections/{collection_id}/items/1?crs=http://www.opengis.net/def/crs/EPSG/0/3857"),
+        format!("/collections/{collection_id}/items?crs=http://www.opengis.net/def/crs/EPSG/0/2154"),
+        format!("/collections/{collection_id}/items/1?crs=http://www.opengis.net/def/crs/EPSG/0/2154"),
+        format!("/collections/{collection_id}/items?crs=not-a-crs"),
     ] {
         app.get(&path)
             .await
@@ -615,6 +685,38 @@ async fn transforms_stored_geometry_to_crs84(app: Application) -> laravel::Resul
         .assert_json_path("features.0.properties.name", "Paris")
         .assert_json_path_where("features.0.geometry.coordinates.0", |x: f64| (x - 2.3522).abs() < 1e-6)
         .assert_json_path_where("features.0.geometry.coordinates.1", |y: f64| (y - 48.8566).abs() < 1e-6);
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejects_invalid_stored_geometry_with_a_server_error(app: Application) -> laravel::Result<()> {
+    let Some(fixture) = setup(
+        POINT_DDL,
+        &[("name", "String", false)],
+        &["(name, geom)
+           VALUES ('Bow tie', ST_GeomFromText('POLYGON((0 0,1 1,1 0,0 1,0 0))', 4326))"],
+        50,
+        500,
+    )
+    .await?
+    else {
+        return Ok(());
+    };
+
+    let collection_id = fixture.layer.public_id.to_string();
+
+    app.get(format!("/collections/{collection_id}/items"))
+        .await
+        .assert_server_error()
+        .assert_json_path("code", "NoApplicableCode");
+
+    app.get(format!("/collections/{collection_id}/items/1"))
+        .await
+        .assert_server_error()
+        .assert_json_path("code", "NoApplicableCode");
 
     fixture.cleanup().await;
 

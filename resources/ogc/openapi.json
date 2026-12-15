@@ -3,7 +3,7 @@
     "info": {
         "title": "GeoRust OGC API - Features",
         "version": "0.1.0",
-        "description": "Read-only OGC API - Features service for published, PostGIS-backed GeoRust layers."
+        "description": "Read-only OGC API - Features service for published, PostGIS-backed GeoRust layers. Feature coordinates can be requested in CRS84, EPSG:4326, or EPSG:3857."
     },
     "servers": [
         {
@@ -127,12 +127,23 @@
                         "$ref": "#/components/parameters/Bbox"
                     },
                     {
+                        "$ref": "#/components/parameters/BboxCrs"
+                    },
+                    {
                         "$ref": "#/components/parameters/Crs"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "A page of features ordered by feature id.",
+                        "headers": {
+                            "Content-Crs": {
+                                "description": "The CRS of the response coordinates in angle brackets.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
                         "content": {
                             "application/geo+json": {
                                 "schema": {
@@ -168,6 +179,14 @@
                 "responses": {
                     "200": {
                         "description": "One GeoJSON feature.",
+                        "headers": {
+                            "Content-Crs": {
+                                "description": "The CRS of the response coordinates in angle brackets.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
                         "content": {
                             "application/geo+json": {
                                 "schema": {
@@ -232,7 +251,7 @@
                 "name": "bbox",
                 "in": "query",
                 "required": false,
-                "description": "A CRS84 bounding box: min longitude, min latitude, max longitude, max latitude.",
+                "description": "A bounding box in the CRS named by `bbox-crs` (CRS84 by default), using that CRS's axis order.",
                 "style": "form",
                 "explode": false,
                 "schema": {
@@ -244,14 +263,32 @@
                     }
                 }
             },
+            "BboxCrs": {
+                "name": "bbox-crs",
+                "in": "query",
+                "required": false,
+                "description": "The CRS of the `bbox` values. Defaults to CRS84.",
+                "schema": {
+                    "type": "string",
+                    "enum": [
+                        "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+                        "http://www.opengis.net/def/crs/EPSG/0/4326",
+                        "http://www.opengis.net/def/crs/EPSG/0/3857"
+                    ]
+                }
+            },
             "Crs": {
                 "name": "crs",
                 "in": "query",
                 "required": false,
-                "description": "The output CRS. Only CRS84 is supported in this release.",
+                "description": "The output CRS. Coordinates use the CRS's authority axis order: CRS84 and EPSG:3857 are x/y, EPSG:4326 is latitude/longitude. Defaults to CRS84.",
                 "schema": {
                     "type": "string",
-                    "enum": ["http://www.opengis.net/def/crs/OGC/1.3/CRS84"]
+                    "enum": [
+                        "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+                        "http://www.opengis.net/def/crs/EPSG/0/4326",
+                        "http://www.opengis.net/def/crs/EPSG/0/3857"
+                    ]
                 }
             }
         },
@@ -369,12 +406,14 @@
                     },
                     "crs": {
                         "type": "array",
+                        "description": "The supported output CRS URIs. The first entry is the default.",
                         "items": {
                             "type": "string"
                         }
                     },
                     "storageCrs": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The CRS in which the source geometry is stored."
                     },
                     "extent": {
                         "type": "object"

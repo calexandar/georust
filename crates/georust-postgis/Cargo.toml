@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+georust-geometry = { path = "../georust-geometry" }
 geo-types.workspace = true
 geojson.workspace = true
 geozero = { workspace = true, features = ["with-geo", "with-geojson", "with-postgis-sqlx"] }

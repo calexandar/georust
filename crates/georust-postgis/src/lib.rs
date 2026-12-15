@@ -11,6 +11,8 @@ use geozero::wkb;
 use serde_json::{Map, Value};
 use sqlx::PgConnection;
 
+pub use georust_geometry::BoundingBox;
+
 /// The SRID used for feature output. OGC API - Features Core defaults to
 /// CRS84, whose longitude/latitude axis order matches EPSG:4326 coordinates in
 /// PostGIS.
@@ -122,7 +124,7 @@ impl FeatureSource {
     }
 
     /// Build an indexed bounding-box predicate. The envelope is given in
-    /// CRS84 and transformed into the storage CRS when they differ.
+    /// CRS84 x/y order and transformed into the storage CRS when they differ.
     fn bbox_filter(&self, bbox: Option<BoundingBox>) -> (String, usize) {
         let Some(_) = bbox else {
             return (String::new(), 1);
@@ -146,41 +148,7 @@ impl FeatureSource {
     }
 }
 
-/// A CRS84 bounding box: minimum longitude/latitude and maximum
-/// longitude/latitude.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BoundingBox {
-    pub min_x: f64,
-    pub min_y: f64,
-    pub max_x: f64,
-    pub max_y: f64,
-}
-
-impl BoundingBox {
-    pub fn new(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Result<Self, PostgisError> {
-        let values = [min_x, min_y, max_x, max_y];
-
-        if !values.iter().all(|value| value.is_finite()) {
-            return Err(PostgisError::InvalidBoundingBox(
-                "bounding box values must be finite numbers".to_owned(),
-            ));
-        }
-
-        if min_x > max_x || min_y > max_y {
-            return Err(PostgisError::InvalidBoundingBox(
-                "bounding box minimums must not exceed maximums".to_owned(),
-            ));
-        }
-
-        Ok(Self {
-            min_x,
-            min_y,
-            max_x,
-            max_y,
-        })
-    }
-}
-
+/// A page of features ordered by their stable feature id.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FeatureQuery {
     pub limit: i64,
@@ -208,8 +176,6 @@ pub enum PostgisError {
     InvalidIdentifier(String),
     #[error("invalid storage SRID {0}")]
     InvalidSrid(i32),
-    #[error("invalid bounding box: {0}")]
-    InvalidBoundingBox(String),
     #[error("invalid page: {0}")]
     InvalidPage(String),
     #[error("database error: {0}")]

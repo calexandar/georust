@@ -15,7 +15,7 @@ records what was verified, how to run it, and what remains open.
 | PostgreSQL | 18.7 | Native install |
 | PostGIS | 3.7.0 | Native extension in the development database |
 | GEOS | 3.15.1-CAPI-1.21.2 | Used by PostGIS |
-| PROJ (GDAL bundle) | 9.7.1 | Used by the coordinate spike |
+| PROJ (GDAL bundle) | 9.7.1 | GDAL tooling; Rust transforms are pure Rust since Phase 5 |
 | PROJ (PostGIS bundle) | 9.8.1 | Used by PostGIS |
 | GDAL | 3.12.1 "Chicoutimi" | CLI tools only |
 
@@ -30,7 +30,8 @@ The Phase 0 spike crates live under `crates/`:
 
 - `georust-postgis` — PostGIS geometry + SRID read and GeoJSON serialization.
 - `georust-formats` — GDAL-backed GeoPackage, Shapefile, and GeoTIFF metadata.
-- `georust-geometry` — PROJ coordinate transformation.
+- `georust-geometry` - Geometry validation and normalization, plus pure-Rust CRS
+  transformation.
 
 Only real spikes are members. Future crates (renderer, tiles, WMS/WFS server)
 are added when their phases begin.
@@ -84,20 +85,29 @@ assuming a shared field.
 
 ### PROJ coordinate transform
 
-**Approach:** shell out to `cs2cs` for the Phase 0 spike. The API takes source
-and target CRS strings plus an `x`/`y` pair and uses the authority axis order of
-each CRS, matching PROJ's default. For EPSG:4326 that is latitude, longitude.
+**Phase 0 approach:** shell out to `cs2cs`. The API took source and target CRS
+strings plus an `x`/`y` pair and used the authority axis order of each CRS,
+matching PROJ's default. For EPSG:4326 that is latitude, longitude.
 
-**Verified control point:** Paris at latitude `48.8566`, longitude `2.3522`
+**Phase 5 replacement:** the shell-out is gone. `georust-geometry` now uses
+`proj4rs` 0.3.1 with bundled `crs-definitions`, so transforms run in process
+without a native PROJ executable, a process per transform, or FFI. Engine
+coordinates are x/y order; authority axis order is converted at one explicit
+boundary. See
+[ADR 0007](../adr/0007-geometry-and-crs-engine.md).
+
+**Verified control point:** Paris at longitude `2.3522`, latitude `48.8566`
 becomes easting `261845.70624394`, northing `6250564.34954313` in EPSG:3857.
-The reverse transform returns the original coordinate within `1e-9`.
+The reverse transform returns the original coordinate within `1e-9`. A
+100,000-coordinate line transforms in place without reallocating its buffer.
 
-**Run it:** put `cs2cs` on `PATH`, or set `GEORUST_PROJ_BIN`, then
-`cargo test -p georust-geometry`.
+**Run it:** `cargo test -p georust-geometry`. The tests always run and do not
+require native PROJ tools.
 
-**Finding:** axis order is a real source of defects. The spike makes the expected
-order explicit in its API documentation and tests. The future OGC layer needs one
-project-wide policy instead of ad-hoc swaps.
+**Finding:** axis order is a real source of defects. The engine now has one
+project-wide policy: CRS84 and EPSG:3857 are x/y, and EPSG:4326 is
+latitude/longitude only at protocol boundaries. Parsing, transforms, bounding
+boxes, and OGC responses share that policy and test it.
 
 ## Version and license review
 
@@ -107,6 +117,9 @@ project-wide policy instead of ad-hoc swaps.
 | `geozero` | 0.15.1 | MIT OR Apache-2.0 | Use |
 | `geojson` | 1.0.0 | MIT OR Apache-2.0 | Use |
 | `geo-types` | 0.7.21 | MIT OR Apache-2.0 | Use |
+| `geo` | 0.34.0 | MIT OR Apache-2.0 | Use; validation, orientation, bounds, simplification |
+| `proj4rs` | 0.3.1 | MIT OR Apache-2.0 | Use; pure-Rust CRS transforms |
+| `crs-definitions` | 0.6.0 | MIT OR Apache-2.0 | Use; bundled EPSG definitions for `proj4rs` |
 | `thiserror` | 2.x | MIT OR Apache-2.0 | Use |
 | `serde` / `serde_json` | 1.x | MIT OR Apache-2.0 | Use |
 | `tokio` | 1.x | MIT | Use |
@@ -132,9 +145,10 @@ application binary.
 2. **`sqlx` 0.9.** `sqlx 0.9.1` would require bypassing GeoZero's PostGIS
    adapter, which currently depends on `sqlx 0.8`. Stay on 0.8 until GeoZero
    supports 0.9 or a raw WKB path is justified.
-3. **Axis order.** The transform spike uses authority axis order. OGC API
-   responses normally use longitude, latitude. The output layer must define and
-   test one conversion boundary rather than mixing conventions.
+3. **Axis order - resolved in Phase 5.** The geometry engine uses x/y order
+   internally and converts authority axis order at one boundary. CRS84 and
+   EPSG:3857 are x/y; EPSG:4326 is latitude/longitude. Parsing, bbox handling,
+   response serialization, and tests share that policy.
 4. **Native packaging.** Windows developers currently install GDAL/PROJ
    separately. Decide later whether to vendor a minimal GDAL build or require a
    documented system install in production.
@@ -156,4 +170,5 @@ npm run check
 
 `cargo test --workspace` includes the native spikes when their environment
 variables are set. The PostGIS test skips when `GEORUST_TEST_DATABASE_URL` is
-absent; the GDAL and PROJ tests skip when the tools are not found.
+absent; the GDAL tests skip when the tools are not found. The CRS transform
+tests are pure Rust and always run.

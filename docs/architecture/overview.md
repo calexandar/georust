@@ -34,7 +34,7 @@ boundaries rather than a large speculative workspace:
 | --- | --- | --- |
 | `crates/georust-postgis` | Read spatial data from PostGIS | Read a geometry and its SRID, serialize it as GeoJSON |
 | `crates/georust-formats` | Inspect file-backed geospatial sources | GeoPackage, Shapefile, and GeoTIFF metadata through GDAL |
-| `crates/georust-geometry` | Geometry and CRS operations | Transform coordinates with native PROJ |
+| `crates/georust-geometry` | Geometry and CRS operations | Validate geometry and transform coordinates with a pure-Rust PROJ implementation |
 
 These crates are framework-independent. The Phase 4 OGC API - Features service
 is currently mounted in the control plane and depends on `georust-postgis`
@@ -78,8 +78,9 @@ coordination requirement exists.
 - The native environment is documented for Windows development and Linux CI.
 - PostgreSQL 18 + PostGIS 3.7, GDAL 3.12, and PROJ are verified locally.
 - The three spike crates have automated tests. The PostGIS test runs when
-  `GEORUST_TEST_DATABASE_URL` is set; the GDAL and PROJ tests run when their
-  tools are on `PATH` or `GEORUST_GDAL_BIN` / `GEORUST_PROJ_BIN` is set.
+  `GEORUST_TEST_DATABASE_URL` is set; the GDAL tests run when their tools are on
+  `PATH` or `GEORUST_GDAL_BIN` is set. CRS transform tests are pure Rust and
+  always run.
 
 ## Phase 2 state
 
@@ -120,15 +121,37 @@ coordination requirement exists.
 - Features are ordered by the source primary key, paged within the layer's
   configured limits, and filtered by a CRS84 `bbox` through an indexed PostGIS
   predicate.
-- Output is CRS84 only. Stored geometry is transformed to longitude/latitude
-  and responses carry `Content-Crs`; other `crs` values are rejected until the
-  Phase 5 CRS engine defines axis order and CRS negotiation.
+- Output was CRS84 only in Phase 4. `Content-Crs` reported the response CRS and
+  other `crs` values were rejected until the Phase 5 engine defined CRS
+  negotiation.
+
+## Phase 5 state
+
+- `georust-geometry` is a reusable geometry and CRS engine with a closed
+  supported-CRS registry (OGC CRS84, EPSG:4326, EPSG:3857), typed parsing
+  errors, and explicit authority axis order. For example, EPSG:4326 responses
+  are latitude/longitude.
+- Transforms use pure-Rust `proj4rs` with bundled EPSG definitions. They need no
+  native PROJ executable or FFI, run in process, and map geometry coordinates in
+  place. A 100,000-coordinate test pins bounded memory.
+- Geometry helpers provide OGC Simple Feature validation, lossless
+  normalization (duplicate removal, ring closure, RFC 7946 winding), bounding
+  boxes, centroids, and simplification for later rendering and processing.
+- The OGC API - Features service implements the Part 2 CRS conformance class.
+  `crs` selects output coordinates, `bbox-crs` selects the CRS of `bbox`,
+  collections advertise the supported CRS URIs, and responses carry
+  `Content-Crs` in angle brackets.
+- Invalid stored geometry is reported as a logged `NoApplicableCode` server
+  error. Antimeridian-crossing boxes, vertical coordinates, and grid-shift
+  dependent datums remain out of scope.
 
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
 for the Phase 2 decisions,
 [`docs/adr/0005-layer-publishing-and-configuration.md`](../adr/0005-layer-publishing-and-configuration.md)
-for the Phase 3 decisions, and
+for the Phase 3 decisions,
 [`docs/adr/0006-ogc-features-service.md`](../adr/0006-ogc-features-service.md)
-for the Phase 4 decisions.
+for the Phase 4 decisions, and
+[`docs/adr/0007-geometry-and-crs-engine.md`](../adr/0007-geometry-and-crs-engine.md)
+for the Phase 5 decisions.

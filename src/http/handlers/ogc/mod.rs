@@ -2,7 +2,8 @@ pub mod collections;
 pub mod items;
 pub mod landing;
 
-use georust_postgis::{CRS84_SRID, FeatureSource};
+use georust_geometry::{Crs, Transformer, validate};
+use georust_postgis::{CRS84_SRID, FeatureRecord, FeatureSource};
 use laravel::http::Json;
 use laravel::prelude::*;
 use serde_json::{Value, json};
@@ -10,7 +11,7 @@ use serde_json::{Value, json};
 use crate::domain::layers as layer_domain;
 use crate::geospatial::{DatasetKind, DatasetSource, PostgisCredentials};
 use crate::models::{Dataset, Datastore, Layer};
-use crate::ogc::{CRS84, CollectionMetadata};
+use crate::ogc::CollectionMetadata;
 
 /// A published layer together with the source details the data plane needs.
 pub struct PublishedCollection {
@@ -128,11 +129,54 @@ pub fn json_response(value: Value) -> Response {
     Json(value).into_response()
 }
 
-pub fn geojson_response(value: Value) -> Response {
+pub fn geojson_response(value: Value, crs: Crs) -> Response {
     Json(value)
         .into_response()
         .with_header("content-type", "application/geo+json")
-        .with_header("content-crs", format!("<{CRS84}>"))
+        .with_header("content-crs", format!("<{}>", crs.uri()))
+}
+
+/// Validate stored geometry and express page records in the requested CRS.
+///
+/// Invalid geometry is a source-data defect, not a request error: it is logged
+/// with the feature id and answered with a `NoApplicableCode` response. This
+/// keeps invalid coordinates from being serialized silently.
+pub fn prepare_records(records: &mut [FeatureRecord], crs: Crs) -> Result<(), Response> {
+    for record in records.iter() {
+        let Some(geometry) = record.geometry.as_ref() else {
+            continue;
+        };
+
+        if let Err(error) = validate(geometry) {
+            tracing::error!(feature = %record.id, error = %error, "OGC feature geometry is invalid");
+            return Err(server_error());
+        }
+    }
+
+    if crs == Crs::Crs84 {
+        return Ok(());
+    }
+
+    let transformer = match Transformer::new(Crs::Crs84, crs) {
+        Ok(transformer) => transformer,
+        Err(error) => {
+            tracing::error!(error = %error, "OGC output CRS could not be initialized");
+            return Err(server_error());
+        }
+    };
+
+    for record in records.iter_mut() {
+        let Some(geometry) = record.geometry.as_mut() else {
+            continue;
+        };
+
+        if let Err(error) = transformer.transform_geometry_to_authority_in_place(geometry) {
+            tracing::error!(feature = %record.id, error = %error, "OGC feature geometry transform failed");
+            return Err(server_error());
+        }
+    }
+
+    Ok(())
 }
 
 pub fn invalid_parameter(description: impl Into<String>) -> Response {
@@ -147,7 +191,7 @@ pub fn server_error() -> Response {
     error_response(
         StatusCode::INTERNAL_SERVER_ERROR,
         "NoApplicableCode",
-        "The feature source could not be read.".to_owned(),
+        "The feature data could not be served.".to_owned(),
     )
 }
 

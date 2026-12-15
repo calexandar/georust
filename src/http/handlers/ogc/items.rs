@@ -5,7 +5,10 @@ use crate::geospatial::postgis;
 use crate::ogc::query::{self, RawItemsQuery};
 use crate::ogc::{Link, feature_value, items_value};
 
-use super::{PublishedCollection, geojson_response, invalid_parameter, not_found, published_collection, server_error};
+use super::{
+    PublishedCollection, geojson_response, invalid_parameter, not_found, prepare_records, published_collection,
+    server_error,
+};
 
 pub async fn index(
     Params(collection_id): Params<String>,
@@ -38,10 +41,14 @@ pub async fn index(
         Err(error) => return source_error(error),
     };
 
-    let records = match read_features(&mut connection, &collection.feature_source, &page).await {
+    let mut records = match read_features(&mut connection, &collection.feature_source, &page).await {
         Ok(records) => records,
         Err(error) => return source_error(error),
     };
+
+    if let Err(response) = prepare_records(&mut records, query.crs) {
+        return response;
+    }
 
     let collection_id = collection.layer.public_id.to_string();
     let number_returned = records.len();
@@ -77,16 +84,17 @@ pub async fn index(
         );
     }
 
-    geojson_response(items_value(features, number_matched, links))
+    geojson_response(items_value(features, number_matched, links), query.crs)
 }
 
 pub async fn show(
     Params((collection_id, feature)): Params<(String, String)>,
     Query(raw): Query<RawItemsQuery>,
 ) -> Response {
-    if let Err(message) = query::validate_crs(raw.crs.as_deref()) {
-        return invalid_parameter(message);
-    }
+    let crs = match query::parse_output_crs(raw.crs.as_deref()) {
+        Ok(crs) => crs,
+        Err(message) => return invalid_parameter(message),
+    };
 
     let collection = match published(&collection_id).await {
         Ok(Some(collection)) => collection,
@@ -100,7 +108,13 @@ pub async fn show(
     };
 
     match read_feature_by_id(&mut connection, &collection.feature_source, &feature).await {
-        Ok(Some(record)) => geojson_response(feature_value(&record, &collection.layer.public_id.to_string())),
+        Ok(Some(mut record)) => {
+            if let Err(response) = prepare_records(std::slice::from_mut(&mut record), crs) {
+                return response;
+            }
+
+            geojson_response(feature_value(&record, &collection.layer.public_id.to_string()), crs)
+        }
         Ok(None) => not_found("The feature does not exist."),
         Err(error) => source_error(error),
     }

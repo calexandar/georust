@@ -1,11 +1,9 @@
+use georust_geometry::Crs;
 use georust_postgis::FeatureRecord;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::ogc::CONFORMANCE;
-
-/// The default CRS for OGC API - Features Core: longitude then latitude.
-pub const CRS84: &str = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Link {
@@ -86,12 +84,13 @@ pub fn collection_value(collection: &CollectionMetadata) -> Value {
             .media_type("application/geo+json")
             .title("Features"),
     ];
+    let supported_crs = Crs::SUPPORTED.map(Crs::uri);
 
     let mut value = json!({
         "id": collection.id,
         "title": collection.title,
         "itemType": "feature",
-        "crs": [CRS84],
+        "crs": supported_crs,
         "links": links,
     });
 
@@ -175,7 +174,14 @@ mod tests {
         let value = collection_value(&collection);
 
         assert_eq!(value["id"], "layer-id");
-        assert_eq!(value["crs"], json!([CRS84]));
+        assert_eq!(
+            value["crs"],
+            json!([
+                "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+                "http://www.opengis.net/def/crs/EPSG/0/4326",
+                "http://www.opengis.net/def/crs/EPSG/0/3857",
+            ])
+        );
         assert_eq!(value["extent"]["spatial"]["bbox"], json!([[-1.0, -2.0, 3.0, 4.0]]));
         assert_eq!(value["storageCrs"], epsg_crs(4326));
     }

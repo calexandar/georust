@@ -29,9 +29,9 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
 Native spike tests read `GEORUST_TEST_DATABASE_URL` (PostGIS) and
-`GEORUST_GDAL_BIN` / `GEORUST_PROJ_BIN` (tool directories when GDAL or PROJ are
-not on `PATH`). They skip when those are unavailable. Setup is documented in
-`docs/development/native-setup.md`.
+`GEORUST_GDAL_BIN` (tool directory when GDAL is not on `PATH`). They skip when
+those are unavailable. CRS transforms are pure Rust and always run. Setup is
+documented in `docs/development/native-setup.md`.
 
 ## Conventions
 

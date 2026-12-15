@@ -68,11 +68,12 @@ psql -U postgres -h 127.0.0.1 -d georust_spike -c "SELECT postgis_full_version()
 
 The last query should report the PostGIS, GEOS, and PROJ versions.
 
-### 3. GDAL and PROJ
+### 3. GDAL (with PROJ)
 
 Install GDAL 3.12 (for example the GISInternals or OSGeo4W package). The Rust
-crates do not link GDAL in Phase 0, so only the command-line tools and data files
-are required.
+crates do not link GDAL, so only the command-line tools and data files are
+required. GDAL and PostGIS use their own PROJ builds; the Rust CRS engine is
+pure Rust and needs no PROJ executable or library.
 
 If you installed from an MSI, either use the normal installer or extract it
 without registering:
@@ -95,11 +96,10 @@ Verify:
 ```powershell
 gdalinfo --version
 ogrinfo --version
-projinfo EPSG:4326
-cs2cs --version
 ```
 
-All four commands must work before running the spike tests.
+Both commands must work before running the GDAL spike tests. The `projlib`
+directory supplies GDAL's CRS data.
 
 ### 4. Environment variables for tests
 
@@ -109,11 +109,10 @@ $env:GEORUST_TEST_DATABASE_URL = 'postgres://postgres@127.0.0.1/georust_spike'
 
 # Only needed when the tools are not already on PATH:
 $env:GEORUST_GDAL_BIN = 'C:\Tools\GDAL'
-$env:GEORUST_PROJ_BIN = 'C:\Tools\GDAL'
 ```
 
-`GEORUST_GDAL_BIN` and `GEORUST_PROJ_BIN` point at the directory containing the
-executables, not at the executable files themselves.
+`GEORUST_GDAL_BIN` points at the directory containing the executables, not at
+the executable files themselves.
 
 ### 5. Run the checks
 
@@ -126,9 +125,10 @@ npm run types:check
 npm run check
 ```
 
-The PostGIS spike skips when `GEORUST_TEST_DATABASE_URL` is unset. The GDAL and
-PROJ spikes skip when their tools are unavailable, so a green run without those
-variables does not prove the native stack works. Set them for a real check.
+The PostGIS spike skips when `GEORUST_TEST_DATABASE_URL` is unset. The GDAL
+spike skips when its tools are unavailable, so a green run without those
+variables does not prove the native stack works. Set them for a real check. The
+CRS transform tests run unconditionally because they use pure Rust.
 
 ## Ubuntu / Debian
 
@@ -172,9 +172,8 @@ export PROJ_DATA=/usr/share/proj
 - **`could not load library "postgis-3.dll"`** — a transitive DLL is missing.
   Use a dependency viewer and copy the missing runtime DLLs next to the
   PostgreSQL binaries.
-- **`cs2cs` or `gdalinfo` not found by a test** — set `GEORUST_PROJ_BIN` /
-  `GEORUST_GDAL_BIN`, or add the directory to `PATH` for the shell that runs
-  `cargo`.
+- **`gdalinfo` or `ogrinfo` not found by a test** - set `GEORUST_GDAL_BIN`, or
+  add the directory to `PATH` for the shell that runs `cargo`.
 - **`gdalinfo` reports no EPSG code** — the dataset may have no authority code
   even if it has a WKT. The spike reports `None` rather than guessing.
 - **Rust version mismatch** — run `rustup show`; `rust-toolchain.toml` should
