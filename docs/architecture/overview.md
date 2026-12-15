@@ -19,8 +19,11 @@ root (`src/`). It owns:
 
 It stores management metadata in PostgreSQL. Since Phase 2 it also orchestrates
 metadata discovery and imports: read-only catalog queries against PostGIS, GDAL
-command-line inspection of stored files, and `ogr2ogr` import jobs. It does not
-serve features, parse OGC requests, render maps, or stream spatial data.
+command-line inspection of stored files, and `ogr2ogr` import jobs. Since
+Phase 4 it also mounts the public OGC API - Features service at the root,
+resolving published layers and delegating feature reads to the
+framework-independent PostGIS crate. Feature queries, geometry handling, and
+CRS transforms stay in the native crates rather than in Laravel handlers.
 
 ## Data plane
 
@@ -33,9 +36,10 @@ boundaries rather than a large speculative workspace:
 | `crates/georust-formats` | Inspect file-backed geospatial sources | GeoPackage, Shapefile, and GeoTIFF metadata through GDAL |
 | `crates/georust-geometry` | Geometry and CRS operations | Transform coordinates with native PROJ |
 
-These crates are framework-independent. A future deployable OGC server
-(`apps/geospatial-server`) will depend on them, beginning with OGC API - Features
-for PostGIS-backed vector layers.
+These crates are framework-independent. The Phase 4 OGC API - Features service
+is currently mounted in the control plane and depends on `georust-postgis`
+directly. A separate deployable server (`apps/geospatial-server`) can take over
+that role when the data plane needs an independent deployment.
 
 ## Workspace layout
 
@@ -105,9 +109,26 @@ coordination requirement exists.
   schema, and controls publication and availability. The management API exposes
   equivalent endpoints with `layers:read` and `layers:write` scopes.
 
+## Phase 4 state
+
+- The OGC API - Features service is mounted at the root and serves the landing
+  page, conformance declaration, OpenAPI document, collections, items, and
+  single features. The stock welcome page remains at `/welcome`.
+- Collections come from public layers backed by PostGIS vector datasets with a
+  single-column primary key. Disabled, unpublished, non-PostGIS, and
+  key-less sources are hidden.
+- Features are ordered by the source primary key, paged within the layer's
+  configured limits, and filtered by a CRS84 `bbox` through an indexed PostGIS
+  predicate.
+- Output is CRS84 only. Stored geometry is transformed to longitude/latitude
+  and responses carry `Content-Crs`; other `crs` values are rejected until the
+  Phase 5 CRS engine defines axis order and CRS negotiation.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
-for the Phase 2 decisions, and
+for the Phase 2 decisions,
 [`docs/adr/0005-layer-publishing-and-configuration.md`](../adr/0005-layer-publishing-and-configuration.md)
-for the Phase 3 decisions.
+for the Phase 3 decisions, and
+[`docs/adr/0006-ogc-features-service.md`](../adr/0006-ogc-features-service.md)
+for the Phase 4 decisions.

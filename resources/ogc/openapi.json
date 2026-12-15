@@ -1,0 +1,466 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "GeoRust OGC API - Features",
+        "version": "0.1.0",
+        "description": "Read-only OGC API - Features service for published, PostGIS-backed GeoRust layers."
+    },
+    "servers": [
+        {
+            "url": "/"
+        }
+    ],
+    "paths": {
+        "/": {
+            "get": {
+                "summary": "Landing page",
+                "operationId": "getLandingPage",
+                "responses": {
+                    "200": {
+                        "description": "The landing page links to the API definition, conformance declaration, and collections.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LandingPage"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/conformance": {
+            "get": {
+                "summary": "Conformance declaration",
+                "operationId": "getConformance",
+                "responses": {
+                    "200": {
+                        "description": "The conformance classes implemented by this service.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Conformance"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api": {
+            "get": {
+                "summary": "API definition",
+                "operationId": "getApiDefinition",
+                "responses": {
+                    "200": {
+                        "description": "The OpenAPI definition for this service.",
+                        "content": {
+                            "application/vnd.oai.openapi+json;version=3.0": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/collections": {
+            "get": {
+                "summary": "List collections",
+                "operationId": "getCollections",
+                "responses": {
+                    "200": {
+                        "description": "The published feature collections.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Collections"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}": {
+            "get": {
+                "summary": "Describe a collection",
+                "operationId": "getCollection",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Metadata for one feature collection.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Collection"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}/items": {
+            "get": {
+                "summary": "List features in a collection",
+                "operationId": "getFeatures",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Bbox"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Crs"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of features ordered by feature id.",
+                        "content": {
+                            "application/geo+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FeatureCollection"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidParameter"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}/items/{featureId}": {
+            "get": {
+                "summary": "Get one feature",
+                "operationId": "getFeature",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/FeatureId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Crs"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One GeoJSON feature.",
+                        "content": {
+                            "application/geo+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Feature"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidParameter"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "parameters": {
+            "CollectionId": {
+                "name": "collectionId",
+                "in": "path",
+                "required": true,
+                "description": "The layer's stable public identifier.",
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            "FeatureId": {
+                "name": "featureId",
+                "in": "path",
+                "required": true,
+                "description": "The feature's stable identifier.",
+                "schema": {
+                    "type": "string"
+                }
+            },
+            "Limit": {
+                "name": "limit",
+                "in": "query",
+                "required": false,
+                "description": "The maximum number of features to return. The collection's maximum is enforced.",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            },
+            "Offset": {
+                "name": "offset",
+                "in": "query",
+                "required": false,
+                "description": "The number of matching features to skip.",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 0
+                }
+            },
+            "Bbox": {
+                "name": "bbox",
+                "in": "query",
+                "required": false,
+                "description": "A CRS84 bounding box: min longitude, min latitude, max longitude, max latitude.",
+                "style": "form",
+                "explode": false,
+                "schema": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 6,
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            },
+            "Crs": {
+                "name": "crs",
+                "in": "query",
+                "required": false,
+                "description": "The output CRS. Only CRS84 is supported in this release.",
+                "schema": {
+                    "type": "string",
+                    "enum": ["http://www.opengis.net/def/crs/OGC/1.3/CRS84"]
+                }
+            }
+        },
+        "responses": {
+            "InvalidParameter": {
+                "description": "An invalid query parameter.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            },
+            "NotFound": {
+                "description": "The collection or feature does not exist or is not public.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            }
+        },
+        "schemas": {
+            "Link": {
+                "type": "object",
+                "required": ["href", "rel"],
+                "properties": {
+                    "href": {
+                        "type": "string"
+                    },
+                    "rel": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                }
+            },
+            "LandingPage": {
+                "type": "object",
+                "required": ["title", "links"],
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "Conformance": {
+                "type": "object",
+                "required": ["conformsTo"],
+                "properties": {
+                    "conformsTo": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "Collections": {
+                "type": "object",
+                "required": ["links", "collections"],
+                "properties": {
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    },
+                    "collections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Collection"
+                        }
+                    }
+                }
+            },
+            "Collection": {
+                "type": "object",
+                "required": ["id", "title", "itemType", "links"],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "keywords": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "itemType": {
+                        "type": "string",
+                        "enum": ["feature"]
+                    },
+                    "crs": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "storageCrs": {
+                        "type": "string"
+                    },
+                    "extent": {
+                        "type": "object"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "FeatureCollection": {
+                "type": "object",
+                "required": ["type", "features", "links"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": ["FeatureCollection"]
+                    },
+                    "features": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Feature"
+                        }
+                    },
+                    "numberMatched": {
+                        "type": "integer"
+                    },
+                    "numberReturned": {
+                        "type": "integer"
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "Feature": {
+                "type": "object",
+                "required": ["type", "geometry", "properties"],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": ["Feature"]
+                    },
+                    "id": {
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "integer"
+                            }
+                        ]
+                    },
+                    "geometry": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "properties": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "Error": {
+                "type": "object",
+                "required": ["code", "description"],
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    }
+                }
+            }
+        }
+    }
+}

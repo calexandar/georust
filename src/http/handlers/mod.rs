@@ -13,6 +13,7 @@ pub mod layer_availability;
 pub mod layer_publications;
 pub mod layers;
 pub mod members;
+pub mod ogc;
 pub mod organizations;
 pub mod settings;
 pub mod welcome;

@@ -23,6 +23,8 @@ pub enum DatasetSource {
         schema: String,
         table: String,
         geometry_column: String,
+        #[serde(default)]
+        id_column: Option<String>,
     },
     File {
         layer: Option<String>,

@@ -35,6 +35,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 georust-formats = { path = "crates/georust-formats" }
+georust-postgis = { path = "crates/georust-postgis" }
 laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }

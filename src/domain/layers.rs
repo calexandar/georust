@@ -219,6 +219,17 @@ pub async fn public_by_public_id(public_id: Uuid) -> laravel::Result<Option<Laye
         .await
 }
 
+/// Every layer that is currently public, ordered by name for a stable
+/// collection listing.
+pub async fn public_layers() -> laravel::Result<Vec<Layer>> {
+    Layer::query()
+        .filter(Layer::enabled.eq(true))
+        .filter(Layer::published_at.is_not_null())
+        .order_by(Layer::name)
+        .get()
+        .await
+}
+
 pub async fn versions(layer_id: u64) -> laravel::Result<Vec<LayerVersion>> {
     LayerVersion::query()
         .filter(LayerVersion::layer_id.eq(layer_id))

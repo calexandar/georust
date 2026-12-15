@@ -1617,6 +1617,7 @@ name = "georust"
 version = "0.1.0"
 dependencies = [
  "georust-formats",
+ "georust-postgis",
  "hex",
  "laravel-rust",
  "mimalloc",

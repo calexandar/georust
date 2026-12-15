@@ -70,6 +70,7 @@ pub async fn discover(credentials: &PostgisCredentials) -> Result<Vec<DatasetSna
         let feature_count = feature_count(&mut connection, &table_path).await;
         let extent = extent(&mut connection, &table_path, &geometry_sql).await;
         let crs_wkt = crs_wkt(&mut connection, srid).await;
+        let id_column = primary_key(&mut connection, &schema, &name).await;
 
         datasets.push(DatasetSnapshot {
             name: format!("{schema}.{name}"),
@@ -78,6 +79,7 @@ pub async fn discover(credentials: &PostgisCredentials) -> Result<Vec<DatasetSna
                 schema,
                 table: name,
                 geometry_column,
+                id_column,
             },
             geometry_type: geometry_label(&geometry_type),
             feature_count,
@@ -92,7 +94,7 @@ pub async fn discover(credentials: &PostgisCredentials) -> Result<Vec<DatasetSna
     Ok(datasets)
 }
 
-async fn connect(credentials: &PostgisCredentials) -> Result<PgConnection, GeospatialError> {
+pub(crate) async fn connect(credentials: &PostgisCredentials) -> Result<PgConnection, GeospatialError> {
     let options = connect_options(credentials);
 
     laravel::task::timeout(10.seconds(), PgConnection::connect_with(&options))
@@ -132,6 +134,7 @@ async fn attributes(
         "SELECT column_name, data_type, is_nullable
          FROM information_schema.columns
          WHERE table_schema = $1 AND table_name = $2 AND column_name <> $3
+           AND udt_name NOT IN ('geometry', 'geography')
          ORDER BY ordinal_position",
     )
     .bind(schema)
@@ -160,6 +163,28 @@ async fn attributes(
             })
         })
         .collect()
+}
+
+/// A single-column primary key gives feature pages a stable identifier and a
+/// deterministic order. Tables without one are still discovered, but the OGC
+/// service does not expose them until they have a stable key.
+async fn primary_key(connection: &mut PgConnection, schema: &str, table: &str) -> Option<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT attribute.attname
+         FROM pg_index AS index
+         JOIN pg_attribute AS attribute
+           ON attribute.attrelid = index.indrelid
+          AND attribute.attnum = ANY(index.indkey)
+         WHERE index.indrelid = format('%I.%I', $1, $2)::regclass
+           AND index.indisprimary
+           AND index.indnkeyatts = 1",
+    )
+    .bind(schema)
+    .bind(table)
+    .fetch_optional(connection)
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn feature_count(connection: &mut PgConnection, table_path: &str) -> Option<i64> {

@@ -23,7 +23,7 @@ export default function Login() {
                 <div className="w-full max-w-sm">
                     <div className="mb-8 text-center">
                         <Link
-                            href="/"
+                            href="/welcome"
                             className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
                         >
                             GeoRust

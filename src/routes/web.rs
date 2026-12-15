@@ -9,7 +9,7 @@ use crate::http::handlers::{
 };
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/welcome", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
