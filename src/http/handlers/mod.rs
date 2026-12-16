@@ -17,4 +17,5 @@ pub mod ogc;
 pub mod organizations;
 pub mod settings;
 pub mod welcome;
+pub mod wms;
 pub mod workspaces;

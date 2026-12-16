@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::ogc;
+use crate::http::handlers::{ogc, wms};
 
 pub fn routes(route: &mut Router) {
     route.get("/", ogc::landing::show);
@@ -10,4 +10,5 @@ pub fn routes(route: &mut Router) {
     route.get("/collections/{collection}", ogc::collections::show);
     route.get("/collections/{collection}/items", ogc::items::index);
     route.get("/collections/{collection}/items/{feature}", ogc::items::show);
+    route.get("/wms", wms::service);
 }

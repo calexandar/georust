@@ -22,6 +22,10 @@ The repository pins Rust in `rust-toolchain.toml` (currently `1.99.1`).
 Newer patch releases are usually fine. Check the version and the tests before
 assuming compatibility.
 
+Map rendering has no native prerequisite. `georust-render` uses the pure-Rust
+`tiny-skia` rasterizer and its PNG encoder, so it needs no GDAL, PROJ, or map
+server installation.
+
 ## Windows
 
 ### 1. Rust

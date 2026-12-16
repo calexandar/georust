@@ -32,9 +32,10 @@ The Phase 0 spike crates live under `crates/`:
 - `georust-formats` — GDAL-backed GeoPackage, Shapefile, and GeoTIFF metadata.
 - `georust-geometry` - Geometry validation and normalization, plus pure-Rust CRS
   transformation.
+- `georust-render` - Map symbolization and rasterization to PNG.
 
-Only real spikes are members. Future crates (renderer, tiles, WMS/WFS server)
-are added when their phases begin.
+Only real spikes are members. Future crates (tiles, WFS server) are added when
+their phases begin.
 
 ## Results
 
@@ -109,6 +110,31 @@ project-wide policy: CRS84 and EPSG:3857 are x/y, and EPSG:4326 is
 latitude/longitude only at protocol boundaries. Parsing, transforms, bounding
 boxes, and OGC responses share that policy and test it.
 
+### WMS map rendering
+
+**Approach:** `georust-render` maps geometry coordinates into pixel space and
+draws with `tiny-skia` 0.12, then encodes PNG through its `png-format` feature.
+It is pure Rust, so rendering needs no native GDAL, PROJ, or map server, and the
+workspace `unsafe_code = "forbid"` lint still applies. Geometry arrives already
+transformed to the map CRS's x/y order; the control plane owns WMS parsing,
+layer lookup, bounded PostGIS reads, and CRS negotiation.
+
+**Verified:**
+
+- point, line, and polygon output with exact pixel assertions;
+- the y axis flips from north-up coordinates to top-down image rows;
+- multi-geometries and nested geometry collections draw;
+- transparent backgrounds encode with a zero alpha;
+- sizes above 2048 pixels per side or 4,194,304 pixels are rejected;
+- non-finite coordinates are skipped without panicking.
+
+**Run it:** `cargo test -p georust-render` and the real-PostGIS WMS tests with
+`GEORUST_TEST_DATABASE_URL` set.
+
+**Finding:** a small rasterizer covers the Phase 6 symbolization without a
+native dependency. The one open product decision is style: Phase 6 ships one
+deterministic built-in style, and the style registry is deferred to Phase 7.
+
 ## Version and license review
 
 | Dependency | Version | License | Decision |
@@ -120,8 +146,11 @@ boxes, and OGC responses share that policy and test it.
 | `geo` | 0.34.0 | MIT OR Apache-2.0 | Use; validation, orientation, bounds, simplification |
 | `proj4rs` | 0.3.1 | MIT OR Apache-2.0 | Use; pure-Rust CRS transforms |
 | `crs-definitions` | 0.6.0 | MIT OR Apache-2.0 | Use; bundled EPSG definitions for `proj4rs` |
+| `tiny-skia` | 0.12.0 | BSD-3-Clause | Use; pure-Rust map rasterization and PNG encoding |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | Use; PNG encoder behind `tiny-skia` |
 | `thiserror` | 2.x | MIT OR Apache-2.0 | Use |
 | `serde` / `serde_json` | 1.x | MIT OR Apache-2.0 | Use |
+| `serde_urlencoded` | 0.7.x | MIT OR Apache-2.0 | Use; case-insensitive WMS query parsing |
 | `tokio` | 1.x | MIT | Use |
 | `gdal` (Rust) | 0.19.0 | MIT | Deferred; see below |
 | GDAL | 3.12.1 | MIT | Native CLI tools |

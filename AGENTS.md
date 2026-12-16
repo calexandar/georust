@@ -12,7 +12,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
-- `crates/` — Framework-independent geospatial spike crates (`georust-formats`, `georust-geometry`, `georust-postgis`).
+- `crates/` — Framework-independent geospatial spike crates (`georust-formats`, `georust-geometry`, `georust-postgis`, `georust-render`).
 - `docs/` — ADRs, architecture notes, and the native setup guide.
 - `database/migrations/` — SQL migrations.
 - `resources/js/pages/` — Inertia React page components.

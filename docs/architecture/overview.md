@@ -24,6 +24,8 @@ Phase 4 it also mounts the public OGC API - Features service at the root,
 resolving published layers and delegating feature reads to the
 framework-independent PostGIS crate. Feature queries, geometry handling, and
 CRS transforms stay in the native crates rather than in Laravel handlers.
+Since Phase 6 it also mounts WMS 1.3.0 at `/wms`, delegating rasterization and
+PNG encoding to `georust-render`.
 
 ## Data plane
 
@@ -35,11 +37,13 @@ boundaries rather than a large speculative workspace:
 | `crates/georust-postgis` | Read spatial data from PostGIS | Read a geometry and its SRID, serialize it as GeoJSON |
 | `crates/georust-formats` | Inspect file-backed geospatial sources | GeoPackage, Shapefile, and GeoTIFF metadata through GDAL |
 | `crates/georust-geometry` | Geometry and CRS operations | Validate geometry and transform coordinates with a pure-Rust PROJ implementation |
+| `crates/georust-render` | Map rasterization and symbolization | Draw points, lines, and polygons to PNG with a pure-Rust rasterizer |
 
-These crates are framework-independent. The Phase 4 OGC API - Features service
-is currently mounted in the control plane and depends on `georust-postgis`
-directly. A separate deployable server (`apps/geospatial-server`) can take over
-that role when the data plane needs an independent deployment.
+These crates are framework-independent. The OGC API - Features and WMS services
+are currently mounted in the control plane and depend on `georust-postgis`,
+`georust-geometry`, and `georust-render` directly. A separate deployable server
+(`apps/geospatial-server`) can take over that role when the data plane needs an
+independent deployment.
 
 ## Workspace layout
 
@@ -61,8 +65,8 @@ georust/
 └── tests/                     # Control-plane HTTP feature tests
 ```
 
-Production crates for rendering, tiles, WMS, WFS, and raster access are added
-only when those capabilities begin, not as empty placeholders.
+Production crates for tiles, WFS, and raster access are added only when those
+capabilities begin, not as empty placeholders.
 
 ## Communication and deployment
 
@@ -145,6 +149,24 @@ coordination requirement exists.
   error. Antimeridian-crossing boxes, vertical coordinates, and grid-shift
   dependent datums remain out of scope.
 
+## Phase 6 state
+
+- The WMS 1.3.0 service is mounted at `/wms` and serves `GetCapabilities`,
+  `GetMap`, and `GetFeatureInfo` for the same public PostGIS layers as OGC API
+  - Features. Layer names are layer `public_id` values.
+- `georust-render` rasterizes points, lines, polygons, multi-geometries, and
+  collections with one built-in style and encodes PNG using pure-Rust
+  `tiny-skia`. No native map server or rendering library is required.
+- Maps support `CRS:84`, `EPSG:4326`, and `EPSG:3857`. WMS `BBOX` follows the
+  CRS authority axis order, so EPSG:4326 is latitude/longitude while CRS84 is
+  longitude/latitude.
+- Rendering is bounded to 2048 pixels per side, 4,194,304 pixels per image,
+  50,000 features across all requested layers, ten layers, ten feature-info
+  results per query layer, and a 20-second database read.
+- Failures are WMS `ServiceExceptionReport` documents with protocol exception
+  codes. JPEG, SVG, legends, dimensions, filters, and style-registry lookups
+  remain out of scope.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
@@ -154,4 +176,6 @@ for the Phase 3 decisions,
 [`docs/adr/0006-ogc-features-service.md`](../adr/0006-ogc-features-service.md)
 for the Phase 4 decisions, and
 [`docs/adr/0007-geometry-and-crs-engine.md`](../adr/0007-geometry-and-crs-engine.md)
-for the Phase 5 decisions.
+for the Phase 5 decisions, and
+[`docs/adr/0008-wms-map-rendering.md`](../adr/0008-wms-map-rendering.md)
+for the Phase 6 decisions.

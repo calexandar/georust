@@ -1,0 +1,434 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use app::domain::layers as layer_domain;
+use app::geospatial::{DatasetAttribute, DatasetKind, DatasetSource, PostgisCredentials};
+use app::models::{Dataset, Datastore, DatastoreKind, Layer, Role, User};
+use georust_geometry::{BoundingBox, Crs, Transformer};
+use laravel::db;
+use laravel::model::create;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use sqlx::Connection;
+
+mod support;
+
+static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// These tests run the real WMS route against real PostGIS tables. Set
+/// `GEORUST_TEST_DATABASE_URL` to a database with PostGIS installed; every test
+/// skips when the variable is unset.
+fn postgis_url() -> Option<String> {
+    let url = std::env::var("GEORUST_TEST_DATABASE_URL").ok()?;
+
+    if url.trim().is_empty() { None } else { Some(url) }
+}
+
+fn credentials_from_url(url: &str) -> Option<PostgisCredentials> {
+    let rest = url
+        .strip_prefix("postgres://")
+        .or_else(|| url.strip_prefix("postgresql://"))?;
+    let (authority, database) = rest.split_once('/')?;
+    let (userinfo, host_and_port) = authority.rsplit_once('@')?;
+    let (username, password) = match userinfo.split_once(':') {
+        Some((username, password)) => (username, password),
+        None => (userinfo, ""),
+    };
+    let (host, port) = match host_and_port.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse().ok()?),
+        None => (host_and_port, 5432),
+    };
+    let database = database.split('?').next()?.to_owned();
+
+    Some(PostgisCredentials {
+        host: host.to_owned(),
+        port,
+        database,
+        username: username.to_owned(),
+        password: password.to_owned(),
+        ssl_mode: None,
+    })
+}
+
+struct Fixture {
+    schema: String,
+    layer: Layer,
+    admin: User,
+    connection: sqlx::PgConnection,
+}
+
+impl Fixture {
+    async fn cleanup(self) {
+        let mut connection = self.connection;
+
+        sqlx::query(&format!("DROP SCHEMA IF EXISTS \"{}\" CASCADE", self.schema))
+            .execute(&mut connection)
+            .await
+            .expect("the test schema should drop");
+    }
+}
+
+async fn setup(ddl: &str, attributes: &[(&str, &str, bool)], inserts: &[&str]) -> laravel::Result<Option<Fixture>> {
+    let Some(url) = postgis_url() else {
+        eprintln!("skipping: set GEORUST_TEST_DATABASE_URL to run the WMS tests");
+        return Ok(None);
+    };
+
+    let Some(credentials) = credentials_from_url(&url) else {
+        eprintln!("skipping: GEORUST_TEST_DATABASE_URL is not a postgres:// URL");
+        return Ok(None);
+    };
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    let sequence = NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let unique = format!("{nanos}_{sequence}");
+    let schema = format!("georust_wms_{unique}");
+
+    let mut connection = sqlx::PgConnection::connect(&url)
+        .await
+        .expect("the PostGIS test database should be reachable");
+
+    sqlx::query(&format!("CREATE SCHEMA \"{schema}\""))
+        .execute(&mut connection)
+        .await
+        .expect("the test schema should be created");
+
+    sqlx::query(&format!(
+        "CREATE TABLE \"{schema}\".features (id BIGSERIAL PRIMARY KEY, {ddl})"
+    ))
+    .execute(&mut connection)
+    .await
+    .expect("the test table should be created");
+
+    for insert in inserts {
+        sqlx::query(&format!("INSERT INTO \"{schema}\".features {insert}"))
+            .execute(&mut connection)
+            .await
+            .expect("the test rows should insert");
+    }
+
+    let admin = support::make_user("WMS Admin", &format!("wms-{unique}@example.com")).await?;
+    let organization = support::make_organization("WMS", &format!("wms-{unique}")).await?;
+    support::add_member(&organization, &admin, Role::Admin).await?;
+
+    let datastore = create!(Datastore {
+        organization_id: organization.id,
+        name: "WMS warehouse",
+        kind: DatastoreKind::Postgis,
+        credentials,
+        last_tested_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+
+    let dataset = create!(Dataset {
+        datastore_id: datastore.id,
+        name: format!("{schema}.features"),
+        kind: DatasetKind::Vector,
+        source: db::Json(DatasetSource::Postgis {
+            schema: schema.clone(),
+            table: "features".to_owned(),
+            geometry_column: "geom".to_owned(),
+            id_column: Some("id".to_owned()),
+        }),
+        geometry_type: Some("Geometry".to_owned()),
+        feature_count: Some(inserts.len() as i64),
+        srid: Some(4326),
+        attributes: db::Json(
+            attributes
+                .iter()
+                .map(|(name, field_type, nullable)| DatasetAttribute {
+                    name: (*name).to_owned(),
+                    field_type: (*field_type).to_owned(),
+                    nullable: Some(*nullable),
+                })
+                .collect(),
+        ),
+    })
+    .await?;
+
+    let mut layer = layer_domain::create(
+        admin.id,
+        organization.id,
+        &dataset,
+        layer_domain::LayerDraft {
+            name: "features".to_owned(),
+            title: "Published features".to_owned(),
+            default_limit: 50,
+            max_limit: 500,
+            ..Default::default()
+        },
+    )
+    .await?;
+    layer_domain::publish(admin.id, &mut layer).await?;
+
+    Ok(Some(Fixture {
+        schema,
+        layer,
+        admin,
+        connection,
+    }))
+}
+
+fn assert_png(response: &TestResponse) {
+    response.assert_ok().assert_header_contains("content-type", "image/png");
+
+    let body = response.text();
+
+    assert!(body.len() > 64, "the PNG should not be empty");
+    assert!(body.contains("IHDR"), "the PNG should carry an IHDR chunk");
+    assert!(body.contains("IDAT"), "the PNG should carry image data");
+}
+
+const POINT_DDL: &str = "name TEXT, population INTEGER, geom geometry(Geometry, 4326)";
+const POINT_ATTRIBUTES: &[(&str, &str, bool)] = &[("name", "String", false), ("population", "Integer", true)];
+const PARIS: &str = "(name, population, geom)
+     VALUES ('Paris', 2148000, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326))";
+
+fn map_url(collection_id: &str, crs: &str, bbox: &str) -> String {
+    format!(
+        "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={collection_id}\
+         &STYLES=default&CRS={crs}&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png"
+    )
+}
+
+#[laravel::test]
+async fn serves_capabilities_for_published_layers(app: Application) -> laravel::Result<()> {
+    let Some(mut fixture) = setup(POINT_DDL, POINT_ATTRIBUTES, &[PARIS]).await? else {
+        return Ok(());
+    };
+
+    let collection_id = fixture.layer.public_id.to_string();
+    let response = app.get("/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0").await;
+    response.assert_ok().assert_header_contains("content-type", "text/xml");
+
+    let xml = response.text();
+
+    assert!(xml.contains("<WMS_Capabilities version=\"1.3.0\""));
+    assert!(xml.contains("<Name>WMS</Name>"));
+    assert!(xml.contains("<GetMap>"));
+    assert!(xml.contains("<GetFeatureInfo>"));
+    assert!(xml.contains("<Format>image/png</Format>"));
+    assert!(xml.contains("<Format>application/json</Format>"));
+    assert!(xml.contains(&format!("<Name>{collection_id}</Name>")));
+    assert!(xml.contains("<Title>Published features</Title>"));
+    assert!(xml.contains("<CRS>CRS:84</CRS>"));
+    assert!(xml.contains("<CRS>EPSG:4326</CRS>"));
+    assert!(xml.contains("<CRS>EPSG:3857</CRS>"));
+    assert!(xml.contains("<Style>"));
+    assert!(xml.contains("<Name>default</Name>"));
+
+    layer_domain::unpublish(fixture.admin.id, &mut fixture.layer).await?;
+
+    let xml = app.get("/wms?SERVICE=WMS&REQUEST=GetCapabilities").await.text();
+
+    assert!(!xml.contains(&collection_id));
+    assert!(xml.contains("<WMS_Capabilities"));
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn renders_maps_in_supported_crs_with_axis_order(app: Application) -> laravel::Result<()> {
+    let Some(fixture) = setup(POINT_DDL, POINT_ATTRIBUTES, &[PARIS]).await? else {
+        return Ok(());
+    };
+
+    let collection_id = fixture.layer.public_id.to_string();
+
+    assert_png(&app.get(map_url(&collection_id, "CRS:84", "2,48,3,49")).await);
+    assert_png(&app.get(map_url(&collection_id, "EPSG:4326", "48,2,49,3")).await);
+
+    // In EPSG:4326 the first bbox value is latitude. 99 is not a latitude, so
+    // the request must fail instead of silently rendering the wrong extent.
+    app.get(map_url(&collection_id, "EPSG:4326", "2,48,99,49"))
+        .await
+        .assert_client_error()
+        .assert_header_contains("content-type", "text/xml");
+
+    let bbox = Transformer::new(Crs::Crs84, Crs::Epsg3857)
+        .expect("the transformer should build")
+        .transform_bounding_box(&BoundingBox::new(2.0, 48.0, 3.0, 49.0).expect("the bbox is valid"))
+        .expect("the bbox should transform");
+    let mercator = format!("{},{},{},{}", bbox.min_x, bbox.min_y, bbox.max_x, bbox.max_y);
+
+    assert_png(&app.get(map_url(&collection_id, "EPSG:3857", &mercator)).await);
+    assert_png(
+        &app.get(format!(
+            "{}&TRANSPARENT=TRUE",
+            map_url(&collection_id, "CRS:84", "2,48,3,49")
+        ))
+        .await,
+    );
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn renders_polygons_and_lines_together(app: Application) -> laravel::Result<()> {
+    let Some(polygons) = setup(
+        "geom geometry(Geometry, 4326)",
+        &[],
+        &["(geom) VALUES (ST_GeomFromText(
+            'POLYGON((2 48, 3 48, 3 49, 2 49, 2 48))', 4326))"],
+    )
+    .await?
+    else {
+        return Ok(());
+    };
+    let Some(lines) = setup(
+        "geom geometry(Geometry, 4326)",
+        &[],
+        &["(geom) VALUES (ST_GeomFromText(
+            'LINESTRING(2 48.5, 3 48.5)', 4326))"],
+    )
+    .await?
+    else {
+        polygons.cleanup().await;
+        return Ok(());
+    };
+
+    let layers = format!("{},{}", polygons.layer.public_id, lines.layer.public_id);
+    let url = format!(
+        "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={layers}\
+         &STYLES=default,default&CRS=CRS:84&BBOX=2,48,3,49&WIDTH=200&HEIGHT=200&FORMAT=image/png"
+    );
+
+    assert_png(&app.get(url).await);
+
+    polygons.cleanup().await;
+    lines.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn serves_feature_info_at_a_pixel(app: Application) -> laravel::Result<()> {
+    let Some(fixture) = setup(POINT_DDL, POINT_ATTRIBUTES, &[PARIS]).await? else {
+        return Ok(());
+    };
+
+    let collection_id = fixture.layer.public_id.to_string();
+    let base = format!(
+        "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS={collection_id}\
+         &QUERY_LAYERS={collection_id}&STYLES=default&CRS=CRS:84&BBOX=2,48,3,49\
+         &WIDTH=100&HEIGHT=100&FORMAT=image/png&INFO_FORMAT=application/json"
+    );
+
+    let response = app.get(format!("{base}&I=35&J=14")).await;
+    response
+        .assert_ok()
+        .assert_header_contains("content-type", "application/json")
+        .assert_json_path("type", "FeatureCollection")
+        .assert_json_path("numberReturned", 1)
+        .assert_json_path("features.0.id", "1")
+        .assert_json_path("features.0.properties.name", "Paris");
+
+    let empty = app.get(format!("{base}&I=0&J=0")).await;
+    empty
+        .assert_ok()
+        .assert_json_path("numberReturned", 0)
+        .assert_json_count_at("features", 0);
+
+    app.get(format!("{base}&I=35&J=14&FEATURE_COUNT=0"))
+        .await
+        .assert_client_error();
+
+    app.get(format!("{base}&I=100&J=14")).await.assert_client_error();
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn rejects_invalid_wms_parameters(app: Application) -> laravel::Result<()> {
+    let cases = [
+        ("/wms", "MissingParameterValue"),
+        ("/wms?REQUEST=GetLegendGraphic", "OperationNotSupported"),
+        ("/wms?SERVICE=WFS&REQUEST=GetCapabilities", "InvalidParameterValue"),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.1.1",
+            "InvalidParameterValue",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=layer&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "LayerNotDefined",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:2154&BBOX=2,48,3,49&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "InvalidCRS",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/jpeg",
+            "InvalidFormat",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&STYLES=pretty&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "StyleNotDefined",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=0&HEIGHT=1&FORMAT=image/png",
+            "InvalidParameterValue",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=2049&HEIGHT=1&FORMAT=image/png",
+            "InvalidParameterValue",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,48,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "InvalidParameterValue",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetFeatureInfo&LAYERS=one&QUERY_LAYERS=two&CRS=CRS:84&BBOX=2,48,3,49&WIDTH=10&HEIGHT=10&I=1&J=1&FORMAT=image/png&INFO_FORMAT=application/json",
+            "LayerNotQueryable",
+        ),
+    ];
+
+    for (url, code) in cases {
+        let response = app.get(url).await;
+        response
+            .assert_client_error()
+            .assert_header_contains("content-type", "text/xml");
+        assert!(
+            response.text().contains(&format!("code=\"{code}\"")),
+            "expected `{code}` for {url}, got:\n{}",
+            response.text()
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn enforces_the_render_feature_budget(app: Application) -> laravel::Result<()> {
+    let Some(fixture) = setup(
+        "geom geometry(Geometry, 4326)",
+        &[],
+        &["(geom) SELECT ST_SetSRID(ST_MakePoint(2.5, 48.5), 4326)
+           FROM generate_series(1, 50001)"],
+    )
+    .await?
+    else {
+        return Ok(());
+    };
+
+    let collection_id = fixture.layer.public_id.to_string();
+    let response = app.get(map_url(&collection_id, "CRS:84", "2,48,3,49")).await;
+
+    response
+        .assert_client_error()
+        .assert_header_contains("content-type", "text/xml");
+    assert!(response.text().contains("code=\"InvalidParameterValue\""));
+    assert!(response.text().contains("more features"));
+
+    fixture.cleanup().await;
+
+    Ok(())
+}

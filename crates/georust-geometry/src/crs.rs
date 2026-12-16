@@ -63,6 +63,15 @@ impl Crs {
         }
     }
 
+    /// The WMS 1.3.0 `CRS` identifier.
+    pub const fn wms_name(self) -> &'static str {
+        match self {
+            Self::Crs84 => "CRS:84",
+            Self::Epsg4326 => "EPSG:4326",
+            Self::Epsg3857 => "EPSG:3857",
+        }
+    }
+
     /// The EPSG code whose definition represents this CRS internally.
     pub const fn srid(self) -> i32 {
         match self {
@@ -107,6 +116,7 @@ impl Crs {
         let normalized = value.to_ascii_lowercase();
 
         if normalized == "crs84"
+            || normalized == "crs:84"
             || normalized == "ogc:crs84"
             || (normalized.contains("ogc") && normalized.ends_with("/crs84"))
             || (normalized.starts_with("urn:ogc:def:crs:ogc:") && normalized.ends_with(":crs84"))
@@ -171,6 +181,7 @@ mod tests {
             ("urn:ogc:def:crs:OGC:1.3:CRS84", Crs::Crs84),
             ("OGC:CRS84", Crs::Crs84),
             ("CRS84", Crs::Crs84),
+            ("CRS:84", Crs::Crs84),
             ("EPSG:4326", Crs::Epsg4326),
             ("epsg:4326", Crs::Epsg4326),
             (EPSG_4326_URI, Crs::Epsg4326),
