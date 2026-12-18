@@ -287,7 +287,7 @@ function ImportSldForm({ organization }: { organization: Organization }) {
                         className={`mt-1.5 font-mono text-xs ${inputClass}`}
                         value={form.data.xml}
                         onChange={(event) => form.setData('xml', event.target.value)}
-                        placeholder="<?xml version=&quot;1.0&quot;?><StyledLayerDescriptor …>"
+                        placeholder='<?xml version="1.0"?><StyledLayerDescriptor …>'
                     />
                     <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                         Supports one user layer and style, rules, scale ranges, AND-only filters, point/line/polygon

@@ -165,7 +165,11 @@ export default function Show({
                         )}
                     </Card>
 
-                    <StylePreview previewUrl={`${styleUrl}/preview`} definition={form.data.definition} layers={layers} />
+                    <StylePreview
+                        previewUrl={`${styleUrl}/preview`}
+                        definition={form.data.definition}
+                        layers={layers}
+                    />
                 </div>
 
                 <div className="space-y-6">
@@ -196,8 +200,8 @@ export default function Show({
                     </Card>
 
                     <Card className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
-                        Styles are selected by name in WMS <code>STYLES</code>. A layer can reference several styles
-                        and choose one as its default; requests for an unknown style fail with a service exception.
+                        Styles are selected by name in WMS <code>STYLES</code>. A layer can reference several styles and
+                        choose one as its default; requests for an unknown style fail with a service exception.
                     </Card>
                 </div>
             </div>

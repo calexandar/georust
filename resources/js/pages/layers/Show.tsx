@@ -252,11 +252,8 @@ function LayerStylesCard({
 
         form.setData((data) => ({
             ...data,
-            style_ids: checked
-                ? [...data.style_ids, styleId]
-                : data.style_ids.filter((id) => id !== styleId),
-            default_style:
-                !checked && style && data.default_style === style.name ? '' : data.default_style,
+            style_ids: checked ? [...data.style_ids, styleId] : data.style_ids.filter((id) => id !== styleId),
+            default_style: !checked && style && data.default_style === style.name ? '' : data.default_style,
         }));
     }
 

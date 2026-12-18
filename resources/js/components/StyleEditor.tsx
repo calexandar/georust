@@ -1,9 +1,4 @@
-import {
-    buttonSecondary,
-    FieldError,
-    inputClass,
-    labelClass,
-} from './ui';
+import { buttonSecondary, FieldError, inputClass, labelClass } from './ui';
 import type {
     AttributeFilter,
     FillStyle,
@@ -285,9 +280,7 @@ function RuleEditor({
                     )}
                 </div>
                 {rule.symbolizers.length === 0 && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        A rule needs at least one symbolizer.
-                    </p>
+                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">A rule needs at least one symbolizer.</p>
                 )}
                 <div className="mt-2 space-y-3">
                     {rule.symbolizers.map((symbolizer, symbolizerIndex) => (
@@ -352,9 +345,7 @@ function FilterEditor({
                 className={inputClass}
                 value={filter.operator}
                 disabled={disabled}
-                onChange={(event) =>
-                    onChange({ ...filter, operator: event.target.value as FilterOperator })
-                }
+                onChange={(event) => onChange({ ...filter, operator: event.target.value as FilterOperator })}
             >
                 {(['eq', 'ne', 'lt', 'lte', 'gt', 'gte'] as const).map((operator) => (
                     <option key={operator} value={operator}>
@@ -609,9 +600,7 @@ function PointSymbolizerEditor({
                             className={`mt-1.5 ${inputClass}`}
                             value={symbolizer.shape}
                             disabled={disabled}
-                            onChange={(event) =>
-                                onChange({ ...symbolizer, shape: event.target.value as PointShape })
-                            }
+                            onChange={(event) => onChange({ ...symbolizer, shape: event.target.value as PointShape })}
                         >
                             <option value="circle">circle</option>
                             <option value="square">square</option>
@@ -658,9 +647,7 @@ function OptionalFillEditor({
                     type="checkbox"
                     checked={value !== null}
                     disabled={disabled}
-                    onChange={(event) =>
-                        onChange(event.target.checked ? { color: '#4C9970', opacity: 1 } : null)
-                    }
+                    onChange={(event) => onChange(event.target.checked ? { color: '#4C9970', opacity: 1 } : null)}
                 />
                 Enabled
             </label>
@@ -734,11 +721,7 @@ function FillEditor({
 }) {
     return (
         <div className="grid grid-cols-2 gap-2">
-            <ColorEditor
-                value={value.color}
-                disabled={disabled}
-                onChange={(color) => onChange({ ...value, color })}
-            />
+            <ColorEditor value={value.color} disabled={disabled} onChange={(color) => onChange({ ...value, color })} />
             <div>
                 <label className={labelClass}>Opacity</label>
                 <input
@@ -767,11 +750,7 @@ function StrokeEditor({
 }) {
     return (
         <div className="grid grid-cols-3 gap-2">
-            <ColorEditor
-                value={value.color}
-                disabled={disabled}
-                onChange={(color) => onChange({ ...value, color })}
-            />
+            <ColorEditor value={value.color} disabled={disabled} onChange={(color) => onChange({ ...value, color })} />
             <div>
                 <label className={labelClass}>Opacity</label>
                 <input
@@ -845,9 +824,7 @@ function ColorEditor({
 }
 
 export function StyleValidationHint() {
-    return (
-        <FieldError message="Unsupported properties and invalid values are rejected when the style is saved." />
-    );
+    return <FieldError message="Unsupported properties and invalid values are rejected when the style is saved." />;
 }
 
 function numberOrZero(value: string): number {
