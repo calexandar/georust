@@ -44,7 +44,7 @@ pub struct StoreToken {
     #[validate(
         bail,
         min_items(1),
-        max_items(13),
+        max_items(15),
         each(one_of(
             "organizations:read",
             "workspaces:read",
@@ -56,6 +56,8 @@ pub struct StoreToken {
             "imports:write",
             "layers:read",
             "layers:write",
+            "styles:read",
+            "styles:write",
             "tokens:read",
             "tokens:write",
             "audit:read"

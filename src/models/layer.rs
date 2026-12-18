@@ -1,12 +1,12 @@
 use laravel::auth::{Access, policy};
 use laravel::db;
-use laravel::model::{BelongsTo, HasMany, model};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::organizations::{require_member, require_role};
-use crate::models::{Dataset, Organization, Role, User};
+use crate::models::{Dataset, Organization, Role, Style, User};
 
 /// A point-in-time snapshot of the configuration that external services read
 /// for a layer. Versions are append-only so a published configuration can be
@@ -62,6 +62,8 @@ pub struct Layer {
     pub dataset: BelongsTo<Dataset>,
     #[has_many]
     pub versions: HasMany<LayerVersion>,
+    #[belongs_to_many]
+    pub styles: BelongsToMany<Style>,
 }
 
 impl Layer {

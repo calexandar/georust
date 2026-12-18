@@ -10,8 +10,11 @@ publish.workspace = true
 [dependencies]
 geo-types.workspace = true
 georust-geometry = { path = "../georust-geometry" }
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tiny-skia.workspace = true
+xmlparser.workspace = true
 
 [lints]
 workspace = true

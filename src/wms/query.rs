@@ -81,6 +81,7 @@ pub enum Operation {
 #[derive(Clone, Debug, PartialEq)]
 pub struct GetMapRequest {
     pub layers: Vec<String>,
+    pub styles: Vec<String>,
     pub crs: Crs,
     pub bbox: BoundingBox,
     pub width: u32,
@@ -132,7 +133,7 @@ pub fn parse(raw: &RawWmsQuery) -> Result<Operation, WmsError> {
 
 fn parse_get_map(raw: &RawWmsQuery) -> Result<GetMapRequest, WmsError> {
     let layers = parse_layers(raw.layers.as_deref())?;
-    parse_styles(raw.styles.as_deref())?;
+    let styles = parse_styles(raw.styles.as_deref(), layers.len())?;
     let crs = parse_crs(raw.crs.as_deref())?;
     let bbox = parse_bbox(raw.bbox.as_deref(), crs)?;
     let width = parse_dimension("WIDTH", raw.width.as_deref())?;
@@ -142,6 +143,7 @@ fn parse_get_map(raw: &RawWmsQuery) -> Result<GetMapRequest, WmsError> {
 
     Ok(GetMapRequest {
         layers,
+        styles,
         crs,
         bbox,
         width,
@@ -219,20 +221,31 @@ fn parse_layers(value: Option<&str>) -> Result<Vec<String>, WmsError> {
     Ok(layers)
 }
 
-fn parse_styles(value: Option<&str>) -> Result<(), WmsError> {
+fn parse_styles(value: Option<&str>, layers: usize) -> Result<Vec<String>, WmsError> {
     let Some(value) = non_empty(value) else {
-        return Ok(());
+        return Ok(vec!["default".to_owned(); layers]);
     };
 
-    for style in value.split(',') {
-        let style = style.trim();
+    let styles: Vec<String> = value
+        .split(',')
+        .map(|style| {
+            let style = style.trim();
+            if style.is_empty() {
+                "default".to_owned()
+            } else {
+                style.to_owned()
+            }
+        })
+        .collect();
 
-        if !style.is_empty() && !style.eq_ignore_ascii_case("default") {
-            return Err(WmsError::style_not_defined(style));
-        }
+    if styles.len() != layers {
+        return Err(WmsError::invalid(
+            "STYLES",
+            format!("STYLES must list exactly one style for each of the {layers} requested layers."),
+        ));
     }
 
-    Ok(())
+    Ok(styles)
 }
 
 fn parse_crs(value: Option<&str>) -> Result<Crs, WmsError> {
@@ -440,6 +453,7 @@ mod tests {
         assert_eq!(map.crs, Crs::Crs84);
         assert_eq!(map.bbox, BoundingBox::new(2.0, 48.0, 3.0, 49.0).unwrap());
         assert_eq!(map.width, 256);
+        assert_eq!(map.styles, vec!["default".to_owned()]);
 
         let Operation::GetMap(map) =
             parse(&map_query(&[("crs", EPSG_4326), ("bbox", "48,2,49,3")])).expect("the map request should parse")
@@ -512,7 +526,8 @@ mod tests {
             map_query(&[("width", "0")]),
             map_query(&[("width", "2049")]),
             map_query(&[("layers", "")]),
-            map_query(&[("styles", "pretty")]),
+            map_query(&[("layers", "one,two"), ("styles", "default")]),
+            map_query(&[("styles", "default,default")]),
         ] {
             assert!(parse(&raw).is_err());
         }

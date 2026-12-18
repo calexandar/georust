@@ -1,11 +1,12 @@
 #![allow(dead_code)]
 
-use app::domain::tokens;
+use app::domain::{styles as style_domain, tokens};
 use app::geospatial::{DatasetAttribute, DatasetKind, DatasetSource, FileFormat, PostgisCredentials, RasterInfo};
 use app::models::{
-    ApiToken, Dataset, Datastore, DatastoreKind, Import, ImportStatus, Organization, OrganizationMember, Role, User,
-    Workspace,
+    ApiToken, Dataset, Datastore, DatastoreKind, Import, ImportStatus, Organization, OrganizationMember, Role, Style,
+    User, Workspace,
 };
+use georust_render::StyleDefinition;
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::Dates;
@@ -183,6 +184,25 @@ pub async fn make_pending_import(dataset: &Dataset, target: &Datastore) -> larav
         target_schema: "public",
         target_table: "places",
     })
+    .await
+}
+
+pub async fn make_style(
+    organization: &Organization,
+    author: &User,
+    name: &str,
+    definition: StyleDefinition,
+) -> laravel::Result<Style> {
+    style_domain::create(
+        author.id,
+        organization.id,
+        style_domain::StyleDraft {
+            name: name.to_owned(),
+            title: name.to_owned(),
+            description: None,
+            definition,
+        },
+    )
     .await
 }
 

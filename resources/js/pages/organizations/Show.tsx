@@ -83,6 +83,9 @@ export default function Show({
                         <Link href={`/organizations/${organization.id}/layers`} className={buttonSecondary}>
                             Layers
                         </Link>
+                        <Link href={`/organizations/${organization.id}/styles`} className={buttonSecondary}>
+                            Styles
+                        </Link>
                         <Link href={`/organizations/${organization.id}/api-tokens`} className={buttonSecondary}>
                             API tokens
                         </Link>

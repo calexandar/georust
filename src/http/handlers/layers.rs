@@ -1,10 +1,10 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::domain::{audit, layers as layer_domain};
+use crate::domain::{audit, layers as layer_domain, styles as style_domain};
 use crate::geospatial::DatasetKind;
 use crate::http::handlers::datasets::datastore_for;
-use crate::models::{Dataset, Datastore, Layer, LayerPolicy, Organization, OrganizationPolicy, User};
+use crate::models::{Dataset, Datastore, Layer, LayerPolicy, Organization, OrganizationPolicy, Style, User};
 
 pub async fn index(user: Authenticated<User>, organization: Organization) -> laravel::Result<Page> {
     user.authorize(OrganizationPolicy::view, &organization).await?;
@@ -173,11 +173,18 @@ pub async fn show(user: Authenticated<User>, organization: Organization, layer: 
         .ok_or_else(|| laravel::abort(404))?;
     let datastore = datastore_for(&dataset).await?;
     let versions = layer_domain::versions(layer.id).await?;
+    let styles = Style::query()
+        .filter(Style::organization_id.eq(organization.id))
+        .order_by(Style::name)
+        .get()
+        .await?;
+    let associated_styles = style_domain::layer_styles(&layer).await?;
+    let associated_style_ids: Vec<u64> = associated_styles.iter().map(|style| style.id).collect();
     let can_manage = user.can(LayerPolicy::update, &layer).await?;
 
     Ok(inertia::render(
         "layers/Show",
-        props! { organization, layer, dataset, datastore, versions, can_manage },
+        props! { organization, layer, dataset, datastore, versions, styles, associated_style_ids, can_manage },
     ))
 }
 

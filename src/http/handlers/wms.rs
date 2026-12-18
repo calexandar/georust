@@ -1,10 +1,11 @@
 use georust_geometry::{BoundingBox, Crs, Transformer, validate};
 use georust_postgis::{FeatureQuery, FeatureRecord, read_features};
-use georust_render::{MapRenderer, RenderStyle};
+use georust_render::{MapRenderer, RenderFeature, StyledLayer};
 use laravel::http::Response;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::domain::styles;
 use crate::geospatial::postgis;
 use crate::ogc::feature_value;
 use crate::wms::{
@@ -48,44 +49,33 @@ async fn get_map(map: GetMapRequest) -> Response {
         return exception(error);
     }
 
-    let mut collections = Vec::with_capacity(map.layers.len());
+    let mut resolved = Vec::with_capacity(map.layers.len());
 
-    for name in &map.layers {
-        match resolve_layer(name).await {
-            Ok(collection) => collections.push(collection),
+    for (index, name) in map.layers.iter().enumerate() {
+        let collection = match resolve_layer(name).await {
+            Ok(collection) => collection,
             Err(error) => return exception(error),
-        }
+        };
+        let requested_style = map
+            .styles
+            .get(index)
+            .map(String::as_str)
+            .unwrap_or("default");
+        let Some(style) = styles::resolve_style(
+            &collection.styles,
+            collection.layer.default_style.as_deref(),
+            requested_style,
+        ) else {
+            return exception(WmsError::style_not_defined(requested_style));
+        };
+
+        resolved.push((collection, style));
     }
 
     let query_bbox = match transform_bbox(map.crs, Crs::Crs84, map.bbox) {
         Ok(bbox) => bbox,
         Err(error) => return exception(error),
     };
-
-    let mut geometries = Vec::new();
-    let mut remaining = MAX_RENDER_FEATURES;
-
-    for collection in &collections {
-        let records = match read_bounded(collection, query_bbox, remaining).await {
-            Ok(records) => records,
-            Err(error) => return exception(error),
-        };
-
-        remaining -= records.len();
-
-        for record in &records {
-            let Some(geometry) = record.geometry.as_ref() else {
-                continue;
-            };
-
-            if let Err(error) = validate(geometry) {
-                tracing::error!(feature = %record.id, error = %error, "WMS feature geometry is invalid");
-                return exception(WmsError::no_applicable_code("A feature geometry is invalid."));
-            }
-
-            geometries.push(geometry.clone());
-        }
-    }
 
     let to_map_crs = match Transformer::new(Crs::Crs84, map.crs) {
         Ok(transformer) => transformer,
@@ -95,25 +85,71 @@ async fn get_map(map: GetMapRequest) -> Response {
         }
     };
 
-    for geometry in &mut geometries {
-        if let Err(error) = to_map_crs.transform_geometry_in_place(geometry) {
-            tracing::error!(error = %error, "WMS feature geometry transform failed");
-            return exception(WmsError::no_applicable_code(
-                "A feature geometry could not be transformed.",
-            ));
+    let scale_denominator = match map_scale_denominator(map.crs, map.bbox, map.width) {
+        Ok(denominator) => denominator,
+        Err(error) => return exception(error),
+    };
+
+    let mut remaining = MAX_RENDER_FEATURES;
+    let mut rendered_features = Vec::with_capacity(resolved.len());
+
+    for (collection, _) in &resolved {
+        let records = match read_bounded(collection, query_bbox, remaining).await {
+            Ok(records) => records,
+            Err(error) => return exception(error),
+        };
+
+        remaining -= records.len();
+        let mut features = Vec::with_capacity(records.len());
+
+        for record in records {
+            let Some(mut geometry) = record.geometry else {
+                continue;
+            };
+
+            if let Err(error) = validate(&geometry) {
+                tracing::error!(feature = %record.id, error = %error, "WMS feature geometry is invalid");
+                return exception(WmsError::no_applicable_code("A feature geometry is invalid."));
+            }
+
+            if let Err(error) = to_map_crs.transform_geometry_in_place(&mut geometry) {
+                tracing::error!(error = %error, "WMS feature geometry transform failed");
+                return exception(WmsError::no_applicable_code(
+                    "A feature geometry could not be transformed.",
+                ));
+            }
+
+            features.push(RenderFeature {
+                geometry,
+                attributes: record.properties,
+            });
         }
+
+        rendered_features.push(features);
     }
 
-    let style = if map.transparent {
-        RenderStyle::transparent()
+    let styled_layers: Vec<StyledLayer<'_>> = resolved
+        .iter()
+        .zip(rendered_features.iter())
+        .map(|((_, style), features)| StyledLayer { style, features })
+        .collect();
+
+    let background = if map.transparent {
+        [0, 0, 0, 0]
     } else {
-        RenderStyle::default()
+        [255, 255, 255, 255]
     };
-    let renderer = match MapRenderer::new(map.bbox, map.width, map.height, style) {
+    let renderer = match MapRenderer::new(
+        map.bbox,
+        map.width,
+        map.height,
+        background,
+        scale_denominator,
+    ) {
         Ok(renderer) => renderer,
         Err(error) => return exception(WmsError::invalid("BBOX", error.to_string())),
     };
-    let png = match renderer.render(&geometries) {
+    let png = match renderer.render_layers(&styled_layers) {
         Ok(png) => png,
         Err(error) => {
             tracing::error!(error = %error, "WMS map render failed");
@@ -124,6 +160,31 @@ async fn get_map(map: GetMapRequest) -> Response {
     Response::new(png)
         .with_header("content-type", "image/png")
         .with_header("cache-control", "no-store")
+}
+
+fn map_scale_denominator(crs: Crs, bbox: BoundingBox, width: u32) -> Result<f64, WmsError> {
+    let ground_width = match crs {
+        Crs::Epsg3857 => bbox.max_x - bbox.min_x,
+        Crs::Crs84 | Crs::Epsg4326 => {
+            const EARTH_RADIUS_METERS: f64 = 6_378_137.0;
+
+            let center_latitude = ((bbox.min_y + bbox.max_y) / 2.0).to_radians();
+            let longitude_span = (bbox.max_x - bbox.min_x).to_radians();
+
+            longitude_span * center_latitude.cos().abs() * EARTH_RADIUS_METERS
+        }
+    };
+
+    let denominator = ground_width / (f64::from(width) * 0.00028);
+
+    if !denominator.is_finite() || denominator <= 0.0 {
+        return Err(WmsError::invalid(
+            "BBOX",
+            "The map scale could not be determined from the BBOX.",
+        ));
+    }
+
+    Ok(denominator)
 }
 
 async fn get_feature_info(info: GetFeatureInfoRequest) -> Response {

@@ -187,4 +187,88 @@ export interface LayerVersion {
     updated_at: string;
 }
 
+export type FilterOperator = 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte';
+export type FilterValue = boolean | number | string;
+
+export interface AttributeFilter {
+    property: string;
+    operator: FilterOperator;
+    value: FilterValue;
+}
+
+export interface FillStyle {
+    color: string;
+    opacity: number;
+}
+
+export interface StrokeStyle extends FillStyle {
+    width: number;
+}
+
+export interface HaloStyle extends StrokeStyle {}
+
+export type PointShape = 'circle' | 'square' | 'triangle';
+
+export type LabelSource = { type: 'property'; property: string } | { type: 'literal'; text: string };
+
+export type Symbolizer =
+    | {
+          type: 'point';
+          size: number;
+          shape: PointShape;
+          fill: FillStyle | null;
+          stroke: StrokeStyle | null;
+      }
+    | {
+          type: 'line';
+          stroke: StrokeStyle;
+      }
+    | {
+          type: 'polygon';
+          fill: FillStyle | null;
+          stroke: StrokeStyle | null;
+      }
+    | {
+          type: 'text';
+          label: LabelSource;
+          size: number;
+          fill: FillStyle;
+          halo: HaloStyle | null;
+      };
+
+export interface StyleRule {
+    name: string | null;
+    min_scale: number | null;
+    max_scale: number | null;
+    filters: AttributeFilter[];
+    symbolizers: Symbolizer[];
+}
+
+export interface StyleDefinition {
+    rules: StyleRule[];
+}
+
+export interface Style {
+    id: number;
+    public_id: string;
+    organization_id: number;
+    name: string;
+    title: string;
+    description: string | null;
+    definition: StyleDefinition;
+    version: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface StyleVersion {
+    id: number;
+    style_id: number;
+    version: number;
+    definition: StyleDefinition;
+    created_by_user_id: number | null;
+    created_at: string;
+    updated_at: string;
+}
+
 export const ROLES: Role[] = ['owner', 'admin', 'member'];

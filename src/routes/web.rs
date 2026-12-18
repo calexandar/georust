@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     api_tokens, audit_logs, auth, dashboard, dataset_imports, datasets, datastore_connection_tests,
-    datastore_discoveries, datastores, import_cancellations, layer_availability, layer_publications, layers, members,
-    organizations, settings, welcome, workspaces,
+    datastore_discoveries, datastores, import_cancellations, layer_availability, layer_publications, layer_styles,
+    layers, members, organizations, settings, styles, welcome, workspaces,
 };
 
 pub fn routes(route: &mut Router) {
@@ -100,6 +100,29 @@ pub fn routes(route: &mut Router) {
             "/organizations/{organization}/layers/{layer}/availability",
             layer_availability::update,
         );
+        route.patch(
+            "/organizations/{organization}/layers/{layer}/styles",
+            layer_styles::update,
+        );
+
+        route.get("/organizations/{organization}/styles", styles::index);
+        route.post("/organizations/{organization}/styles", styles::store);
+        route.post(
+            "/organizations/{organization}/styles/preview",
+            styles::preview_new,
+        );
+        route.post(
+            "/organizations/{organization}/styles/import-sld",
+            styles::import_sld,
+        );
+        route.get("/organizations/{organization}/styles/{style}", styles::show);
+        route.patch("/organizations/{organization}/styles/{style}", styles::update);
+        route.delete("/organizations/{organization}/styles/{style}", styles::destroy);
+        route.post(
+            "/organizations/{organization}/styles/{style}/preview",
+            styles::preview,
+        );
+        route.get("/organizations/{organization}/styles/{style}/sld", styles::sld);
 
         route.get("/organizations/{organization}/datasets/{dataset}", datasets::show);
         route.post(

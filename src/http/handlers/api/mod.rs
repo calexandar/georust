@@ -2,9 +2,11 @@ pub mod audit_logs;
 pub mod datasets;
 pub mod datastores;
 pub mod imports;
+pub mod layer_styles;
 pub mod layers;
 pub mod me;
 pub mod organizations;
+pub mod styles;
 pub mod tokens;
 pub mod workspaces;
 

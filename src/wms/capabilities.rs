@@ -83,6 +83,19 @@ fn write_layer(xml: &mut String, collection: &PublishedCollection) {
     xml.push_str("          <Name>default</Name>\n");
     xml.push_str("          <Title>Default</Title>\n");
     xml.push_str("        </Style>\n");
+
+    for style in &collection.styles {
+        let _ = writeln!(xml, "        <Style>");
+        let _ = writeln!(xml, "          <Name>{}</Name>", escape(&style.name));
+        let _ = writeln!(xml, "          <Title>{}</Title>", escape(&style.title));
+
+        if let Some(description) = &style.description {
+            let _ = writeln!(xml, "          <Abstract>{}</Abstract>", escape(description));
+        }
+
+        xml.push_str("        </Style>\n");
+    }
+
     xml.push_str("      </Layer>\n");
 }
 

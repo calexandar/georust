@@ -9,16 +9,19 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::domain::layers as layer_domain;
+use crate::domain::styles as style_domain;
 use crate::geospatial::{DatasetKind, DatasetSource, PostgisCredentials};
-use crate::models::{Dataset, Datastore, Layer};
+use crate::models::{Dataset, Datastore, Layer, Style};
 use crate::ogc::CollectionMetadata;
 
-/// A published layer together with the source details the data plane needs.
+/// A published layer together with the source details the data plane needs
+/// and the reusable styles bound to it.
 pub struct PublishedCollection {
     pub layer: Layer,
     pub dataset: Dataset,
     pub credentials: PostgisCredentials,
     pub feature_source: FeatureSource,
+    pub styles: Vec<Style>,
 }
 
 impl PublishedCollection {
@@ -117,11 +120,14 @@ async fn resolve(layer: Layer) -> laravel::Result<Option<PublishedCollection>> {
         return Ok(None);
     };
 
+    let styles = style_domain::layer_styles(&layer).await?;
+
     Ok(Some(PublishedCollection {
         layer,
         dataset,
         credentials,
         feature_source,
+        styles,
     }))
 }
 

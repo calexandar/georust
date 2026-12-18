@@ -77,6 +77,43 @@ pub fn routes(route: &mut Router) {
                 "/organizations/{organization}/layers/{layer}/availability",
                 api::layers::set_availability,
             );
+            route.get(
+                "/organizations/{organization}/layers/{layer}/styles",
+                api::layer_styles::index,
+            );
+            route.patch(
+                "/organizations/{organization}/layers/{layer}/styles",
+                api::layer_styles::update,
+            );
+
+            route.get("/organizations/{organization}/styles", api::styles::index);
+            route.post("/organizations/{organization}/styles", api::styles::store);
+            route.post(
+                "/organizations/{organization}/styles/preview",
+                api::styles::preview_draft,
+            );
+            route.post(
+                "/organizations/{organization}/styles/import-sld",
+                api::styles::import_sld,
+            );
+            route.get("/organizations/{organization}/styles/{style}", api::styles::show);
+            route.patch("/organizations/{organization}/styles/{style}", api::styles::update);
+            route.delete(
+                "/organizations/{organization}/styles/{style}",
+                api::styles::destroy,
+            );
+            route.get(
+                "/organizations/{organization}/styles/{style}/versions",
+                api::styles::versions,
+            );
+            route.post(
+                "/organizations/{organization}/styles/{style}/preview",
+                api::styles::preview,
+            );
+            route.get(
+                "/organizations/{organization}/styles/{style}/sld",
+                api::styles::export_sld,
+            );
 
             route.get("/organizations/{organization}/datasets", api::datasets::index);
             route.get("/organizations/{organization}/datasets/{dataset}", api::datasets::show);

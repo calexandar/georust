@@ -15,7 +15,7 @@ import {
     SectionTitle,
 } from '../../components/ui';
 import { formatDate } from '../../format';
-import type { Dataset, Datastore, Layer, LayerVersion, Organization } from '../../types';
+import type { Dataset, Datastore, Layer, LayerVersion, Organization, Style } from '../../types';
 
 export default function Show({
     organization,
@@ -23,6 +23,8 @@ export default function Show({
     dataset,
     datastore,
     versions,
+    styles,
+    associated_style_ids,
     can_manage,
 }: {
     organization: Organization;
@@ -30,6 +32,8 @@ export default function Show({
     dataset: Dataset;
     datastore: Datastore;
     versions: LayerVersion[];
+    styles: Style[];
+    associated_style_ids: number[];
     can_manage: boolean;
 }) {
     const layerUrl = `/organizations/${organization.id}/layers/${layer.public_id}`;
@@ -179,6 +183,14 @@ export default function Show({
                 </div>
 
                 <div className="space-y-6">
+                    <LayerStylesCard
+                        organizationId={organization.id}
+                        layer={layer}
+                        styles={styles}
+                        associatedStyleIds={associated_style_ids}
+                        canManage={can_manage}
+                    />
+
                     <PublicationCard organizationId={organization.id} layer={layer} canManage={can_manage} />
 
                     <Card>
@@ -209,6 +221,151 @@ export default function Show({
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function LayerStylesCard({
+    organizationId,
+    layer,
+    styles,
+    associatedStyleIds,
+    canManage,
+}: {
+    organizationId: number;
+    layer: Layer;
+    styles: Style[];
+    associatedStyleIds: number[];
+    canManage: boolean;
+}) {
+    const layerUrl = `/organizations/${organizationId}/layers/${layer.public_id}`;
+    const form = useForm({
+        style_ids: associatedStyleIds,
+        default_style: layer.default_style ?? '',
+    });
+
+    const associatedStyles = styles.filter((style) => form.data.style_ids.includes(style.id));
+    const defaultNotAssociated =
+        form.data.default_style !== '' && !associatedStyles.some((style) => style.name === form.data.default_style);
+
+    function toggleStyle(styleId: number, checked: boolean) {
+        const style = styles.find((candidate) => candidate.id === styleId);
+
+        form.setData((data) => ({
+            ...data,
+            style_ids: checked
+                ? [...data.style_ids, styleId]
+                : data.style_ids.filter((id) => id !== styleId),
+            default_style:
+                !checked && style && data.default_style === style.name ? '' : data.default_style,
+        }));
+    }
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+
+        form.transform((data) => ({
+            style_ids: data.style_ids,
+            default_style: data.default_style.trim() === '' ? null : data.default_style.trim(),
+        }));
+
+        form.patch(`${layerUrl}/styles`, { preserveScroll: true });
+    }
+
+    return (
+        <Card>
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
+                <SectionTitle>Styles</SectionTitle>
+                <Link
+                    href={`/organizations/${organizationId}/styles`}
+                    className="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+                >
+                    Manage
+                </Link>
+            </div>
+
+            {!canManage ? (
+                <div className="space-y-2 p-5 text-sm">
+                    <div className="flex items-center justify-between">
+                        <span className="text-zinc-500 dark:text-zinc-400">Default</span>
+                        <span>{layer.default_style ?? 'Built-in style'}</span>
+                    </div>
+                    <p className="text-zinc-500 dark:text-zinc-400">
+                        {associatedStyles.length === 0
+                            ? 'No registered styles are associated.'
+                            : `Associated: ${associatedStyles.map((style) => style.name).join(', ')}`}
+                    </p>
+                </div>
+            ) : styles.length === 0 ? (
+                <div className="p-5">
+                    <EmptyState>
+                        No styles exist in this organization yet. Create one from the{' '}
+                        <Link
+                            href={`/organizations/${organizationId}/styles`}
+                            className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+                        >
+                            style registry
+                        </Link>
+                        .
+                    </EmptyState>
+                </div>
+            ) : (
+                <form onSubmit={submit} className="space-y-4 p-5">
+                    <div>
+                        <span className={labelClass}>Associated styles</span>
+                        <div className="mt-1.5 space-y-2">
+                            {styles.map((style) => (
+                                <label
+                                    key={style.id}
+                                    className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.style_ids.includes(style.id)}
+                                        onChange={(event) => toggleStyle(style.id, event.target.checked)}
+                                    />
+                                    <span>{style.title}</span>
+                                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{style.name}</span>
+                                </label>
+                            ))}
+                        </div>
+                        <FieldError message={form.errors.style_ids} />
+                    </div>
+
+                    <div>
+                        <label htmlFor="layer-style-default" className={labelClass}>
+                            Default style
+                        </label>
+                        <select
+                            id="layer-style-default"
+                            className={`mt-1.5 ${inputClass}`}
+                            value={form.data.default_style}
+                            onChange={(event) => form.setData('default_style', event.target.value)}
+                        >
+                            <option value="">Built-in style</option>
+                            {defaultNotAssociated && (
+                                <option value={form.data.default_style}>
+                                    {form.data.default_style} (not associated)
+                                </option>
+                            )}
+                            {associatedStyles.map((style) => (
+                                <option key={style.id} value={style.name}>
+                                    {style.title} ({style.name})
+                                </option>
+                            ))}
+                        </select>
+                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                            WMS requests can choose any associated style by name; the built-in style is used when no
+                            default is configured.
+                        </p>
+                        <FieldError message={form.errors.default_style} />
+                    </div>
+
+                    <button type="submit" disabled={form.processing} className={buttonPrimary}>
+                        {form.processing ? 'Saving…' : 'Save styles'}
+                    </button>
+                </form>
+            )}
+        </Card>
     );
 }
 
@@ -289,7 +446,6 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
         exposed_attributes: [...layer.exposed_attributes],
         default_limit: String(layer.default_limit),
         max_limit: String(layer.max_limit),
-        default_style: layer.default_style ?? '',
     });
 
     function toggleAttribute(name: string, checked: boolean) {
@@ -318,7 +474,6 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
                 .filter((value) => Number.isFinite(value)),
             default_limit: Number(data.default_limit || 1000),
             max_limit: Number(data.max_limit || 10000),
-            default_style: data.default_style.trim() === '' ? null : data.default_style,
         }));
 
         form.patch(`/organizations/${organizationId}/layers/${layer.public_id}`, { preserveScroll: true });
@@ -476,22 +631,6 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
                     />
                     <FieldError message={form.errors.max_limit} />
                 </div>
-            </div>
-
-            <div>
-                <label htmlFor="layer-default-style" className={labelClass}>
-                    Default style
-                </label>
-                <input
-                    id="layer-default-style"
-                    className={`mt-1.5 ${inputClass}`}
-                    value={form.data.default_style}
-                    onChange={(event) => form.setData('default_style', event.target.value)}
-                />
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                    A style identifier or key for later rendering phases.
-                </p>
-                <FieldError message={form.errors.default_style} />
             </div>
 
             <div>

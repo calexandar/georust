@@ -1714,6 +1714,7 @@ dependencies = [
 name = "georust"
 version = "0.1.0"
 dependencies = [
+ "geo-types",
  "georust-formats",
  "georust-geometry",
  "georust-postgis",
@@ -1771,8 +1772,11 @@ version = "0.1.0"
 dependencies = [
  "geo-types",
  "georust-geometry",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tiny-skia",
+ "xmlparser",
 ]
 
 [[package]]

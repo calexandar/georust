@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-pub const SCOPES: [&str; 13] = [
+pub const SCOPES: [&str; 15] = [
     "organizations:read",
     "workspaces:read",
     "workspaces:write",
@@ -11,6 +11,8 @@ pub const SCOPES: [&str; 13] = [
     "imports:write",
     "layers:read",
     "layers:write",
+    "styles:read",
+    "styles:write",
     "tokens:read",
     "tokens:write",
     "audit:read",

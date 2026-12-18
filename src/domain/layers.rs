@@ -230,6 +230,29 @@ pub async fn public_layers() -> laravel::Result<Vec<Layer>> {
         .await
 }
 
+pub async fn set_default_style(
+    actor_user_id: u64,
+    layer: &mut Layer,
+    dataset: &Dataset,
+    default_style: Option<String>,
+) -> laravel::Result<()> {
+    let draft = LayerDraft {
+        name: layer.name.clone(),
+        title: layer.title.clone(),
+        abstract_text: layer.abstract_text.clone(),
+        keywords: layer.keywords.0.clone(),
+        attribution: layer.attribution.clone(),
+        bounds: layer.bounds.as_ref().map(|bounds| bounds.0),
+        output_srids: layer.output_srids.0.clone(),
+        exposed_attributes: layer.exposed_attributes.0.clone(),
+        default_limit: layer.default_limit,
+        max_limit: layer.max_limit,
+        default_style,
+    };
+
+    update(actor_user_id, layer, dataset, draft).await
+}
+
 pub async fn versions(layer_id: u64) -> laravel::Result<Vec<LayerVersion>> {
     LayerVersion::query()
         .filter(LayerVersion::layer_id.eq(layer_id))

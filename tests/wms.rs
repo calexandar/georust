@@ -1,14 +1,16 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use app::domain::layers as layer_domain;
+use app::domain::{layers as layer_domain, styles as style_domain};
 use app::geospatial::{DatasetAttribute, DatasetKind, DatasetSource, PostgisCredentials};
-use app::models::{Dataset, Datastore, DatastoreKind, Layer, Role, User};
+use app::models::{Dataset, Datastore, DatastoreKind, Layer, Organization, Role, User};
 use georust_geometry::{BoundingBox, Crs, Transformer};
+use georust_render::StyleDefinition;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::json;
 use sqlx::Connection;
 
 mod support;
@@ -52,6 +54,8 @@ fn credentials_from_url(url: &str) -> Option<PostgisCredentials> {
 
 struct Fixture {
     schema: String,
+    organization: Organization,
+    dataset: Dataset,
     layer: Layer,
     admin: User,
     connection: sqlx::PgConnection,
@@ -166,6 +170,8 @@ async fn setup(ddl: &str, attributes: &[(&str, &str, bool)], inserts: &[&str]) -
 
     Ok(Some(Fixture {
         schema,
+        organization,
+        dataset,
         layer,
         admin,
         connection,
@@ -188,10 +194,30 @@ const PARIS: &str = "(name, population, geom)
      VALUES ('Paris', 2148000, ST_SetSRID(ST_MakePoint(2.3522, 48.8566), 4326))";
 
 fn map_url(collection_id: &str, crs: &str, bbox: &str) -> String {
+    map_url_with_style(collection_id, "default", crs, bbox)
+}
+
+fn map_url_with_style(collection_id: &str, style: &str, crs: &str, bbox: &str) -> String {
     format!(
         "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={collection_id}\
-         &STYLES=default&CRS={crs}&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png"
+         &STYLES={style}&CRS={crs}&BBOX={bbox}&WIDTH=256&HEIGHT=256&FORMAT=image/png"
     )
+}
+
+fn point_style(fill_color: &str, stroke_color: &str) -> StyleDefinition {
+    serde_json::from_value(json!({
+        "rules": [{
+            "name": "Points",
+            "symbolizers": [{
+                "type": "point",
+                "size": 20,
+                "shape": "square",
+                "fill": { "color": fill_color, "opacity": 1.0 },
+                "stroke": { "color": stroke_color, "opacity": 1.0, "width": 2.0 }
+            }]
+        }]
+    }))
+    .expect("the point style should parse")
 }
 
 #[laravel::test]
@@ -226,6 +252,81 @@ async fn serves_capabilities_for_published_layers(app: Application) -> laravel::
 
     assert!(!xml.contains(&collection_id));
     assert!(xml.contains("<WMS_Capabilities"));
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn serves_registered_styles_and_rejects_unknown_names(app: Application) -> laravel::Result<()> {
+    let Some(mut fixture) = setup(POINT_DDL, POINT_ATTRIBUTES, &[PARIS]).await? else {
+        return Ok(());
+    };
+
+    let red = support::make_style(
+        &fixture.organization,
+        &fixture.admin,
+        "red",
+        point_style("#FF0000", "#880000"),
+    )
+    .await?;
+    let blue = support::make_style(
+        &fixture.organization,
+        &fixture.admin,
+        "blue",
+        point_style("#0000FF", "#000088"),
+    )
+    .await?;
+    style_domain::set_layer_styles(
+        fixture.admin.id,
+        &mut fixture.layer,
+        &fixture.dataset,
+        vec![red.id, blue.id],
+        Some("red".to_owned()),
+    )
+    .await?;
+
+    let collection_id = fixture.layer.public_id.to_string();
+    let capabilities = app.get("/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0").await;
+    let xml = capabilities.text();
+
+    assert!(xml.contains("<Name>default</Name>"));
+    assert!(xml.contains("<Name>red</Name>"));
+    assert!(xml.contains("<Name>blue</Name>"));
+    assert!(xml.contains("<Title>red</Title>"));
+    assert!(xml.contains("<Title>blue</Title>"));
+
+    let default_map = app
+        .get(map_url_with_style(&collection_id, "default", "CRS:84", "2,48,3,49"))
+        .await;
+    assert_png(&default_map);
+    let red_map = app
+        .get(map_url_with_style(&collection_id, "red", "CRS:84", "2,48,3,49"))
+        .await;
+    assert_png(&red_map);
+    assert_eq!(
+        default_map.text(),
+        red_map.text(),
+        "the default style should resolve to the layer's configured default"
+    );
+    let blue_map = app
+        .get(map_url_with_style(&collection_id, "blue", "CRS:84", "2,48,3,49"))
+        .await;
+    assert_png(&blue_map);
+    assert_ne!(
+        red_map.text(),
+        blue_map.text(),
+        "selecting a style should change the rendered map"
+    );
+
+    let unknown = app
+        .get(map_url_with_style(&collection_id, "missing", "CRS:84", "2,48,3,49"))
+        .await;
+    unknown
+        .assert_client_error()
+        .assert_header_contains("content-type", "text/xml");
+    assert!(unknown.text().contains("code=\"StyleNotDefined\""));
 
     fixture.cleanup().await;
 
@@ -362,16 +463,20 @@ async fn rejects_invalid_wms_parameters(app: Application) -> laravel::Result<()>
             "LayerNotDefined",
         ),
         (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "LayerNotDefined",
+        ),
+        (
+            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&STYLES=pretty&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
+            "LayerNotDefined",
+        ),
+        (
             "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:2154&BBOX=2,48,3,49&WIDTH=1&HEIGHT=1&FORMAT=image/png",
             "InvalidCRS",
         ),
         (
             "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/jpeg",
             "InvalidFormat",
-        ),
-        (
-            "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&STYLES=pretty&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=1&HEIGHT=1&FORMAT=image/png",
-            "StyleNotDefined",
         ),
         (
             "/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=00000000-0000-0000-0000-000000000000&CRS=EPSG:4326&BBOX=48,2,49,3&WIDTH=0&HEIGHT=1&FORMAT=image/png",
