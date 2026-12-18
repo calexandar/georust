@@ -8,7 +8,7 @@ use tiny_skia::{
 };
 
 use crate::style::{
-    AttributeFilter, FilterOperator, FilterValue, FillStyle, HaloStyle, LabelSource, PointShape, StrokeStyle,
+    AttributeFilter, FillStyle, FilterOperator, FilterValue, HaloStyle, LabelSource, PointShape, StrokeStyle,
     StyleDefinition, StyleRule, Symbolizer, parse_hex_color,
 };
 
@@ -116,11 +116,7 @@ impl MapRenderer {
         style: &StyleDefinition,
         geometries: &[Geometry<f64>],
     ) -> Result<Vec<u8>, RenderError> {
-        let features: Vec<RenderFeature> = geometries
-            .iter()
-            .cloned()
-            .map(RenderFeature::new)
-            .collect();
+        let features: Vec<RenderFeature> = geometries.iter().cloned().map(RenderFeature::new).collect();
 
         self.render_layers(&[StyledLayer {
             style,
@@ -166,14 +162,7 @@ impl MapRenderer {
                 fill,
                 stroke,
             } => {
-                self.draw_point_geometry(
-                    pixmap,
-                    &feature.geometry,
-                    *size,
-                    *shape,
-                    fill.as_ref(),
-                    stroke.as_ref(),
-                );
+                self.draw_point_geometry(pixmap, &feature.geometry, *size, *shape, fill.as_ref(), stroke.as_ref());
             }
             Symbolizer::Line { stroke } => {
                 self.draw_line_geometry(pixmap, &feature.geometry, stroke);
@@ -924,7 +913,11 @@ mod tests {
 
     #[test]
     fn renders_point_shapes_and_opacity() {
-        for (shape, expected) in [("circle", (12, 200, 44)), ("square", (12, 200, 44)), ("triangle", (12, 200, 44))] {
+        for (shape, expected) in [
+            ("circle", (12, 200, 44)),
+            ("square", (12, 200, 44)),
+            ("triangle", (12, 200, 44)),
+        ] {
             let definition = style(json!({
                 "rules": [{
                     "symbolizers": [{

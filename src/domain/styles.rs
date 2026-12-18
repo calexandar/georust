@@ -63,7 +63,10 @@ pub async fn create(actor_user_id: u64, organization_id: u64, draft: StyleDraft)
 pub async fn update(actor_user_id: u64, style: &mut Style, draft: StyleDraft) -> laravel::Result<()> {
     let (name, title, description, definition) = build_definition(draft)?;
 
-    if name == style.name && title == style.title && description == style.description && definition == style.definition.0
+    if name == style.name
+        && title == style.title
+        && description == style.description
+        && definition == style.definition.0
     {
         return Ok(());
     }
@@ -216,11 +219,7 @@ pub async fn set_layer_styles(
 /// Resolve a WMS style name against a layer's associated styles. `default`
 /// (or an empty name) selects the layer's configured default, falling back to
 /// the built-in style for layers created before the style registry existed.
-pub fn resolve_style(
-    styles: &[Style],
-    default_style: Option<&str>,
-    requested: &str,
-) -> Option<StyleDefinition> {
+pub fn resolve_style(styles: &[Style], default_style: Option<&str>, requested: &str) -> Option<StyleDefinition> {
     let requested = requested.trim();
 
     if requested.is_empty() || requested.eq_ignore_ascii_case("default") {
@@ -316,7 +315,10 @@ async fn rename_layer_defaults(organization_id: u64, previous: &str, next: &str)
         .await?;
 
     for mut layer in layers {
-        update!(layer { default_style: Some(next.to_owned()) }).await?;
+        update!(layer {
+            default_style: Some(next.to_owned())
+        })
+        .await?;
     }
 
     Ok(())
@@ -330,7 +332,10 @@ async fn clear_layer_defaults(organization_id: u64, name: &str) -> laravel::Resu
         .await?;
 
     for mut layer in layers {
-        update!(layer { default_style: None::<String> }).await?;
+        update!(layer {
+            default_style: None::<String>
+        })
+        .await?;
     }
 
     Ok(())

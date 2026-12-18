@@ -136,13 +136,7 @@ pub async fn preview(
         None => style.definition.0.clone(),
     };
 
-    preview_png(
-        &organization,
-        &definition,
-        form.layer.as_deref(),
-        Some(&style),
-    )
-    .await
+    preview_png(&organization, &definition, form.layer.as_deref(), Some(&style)).await
 }
 
 pub async fn preview_new(
@@ -284,10 +278,7 @@ pub fn ensure_style_belongs(organization: &Organization, style: &Style) -> larav
 }
 
 pub fn style_path(organization: &Organization, style: &Style) -> String {
-    format!(
-        "/organizations/{}/styles/{}",
-        organization.id, style.public_id
-    )
+    format!("/organizations/{}/styles/{}", organization.id, style.public_id)
 }
 
 pub async fn preview_png(

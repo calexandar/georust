@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use crate::domain::styles as style_domain;
 use crate::http::api::Data;
 use crate::http::guards;
-use crate::http::handlers::layers::ensure_layer_belongs;
 use crate::http::handlers::layer_styles::UpdateLayerStyles;
+use crate::http::handlers::layers::ensure_layer_belongs;
 use crate::models::{Dataset, Layer, LayerPolicy, Organization, Style, User};
 
 use super::ensure_token_organization;

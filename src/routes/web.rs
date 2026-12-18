@@ -107,21 +107,12 @@ pub fn routes(route: &mut Router) {
 
         route.get("/organizations/{organization}/styles", styles::index);
         route.post("/organizations/{organization}/styles", styles::store);
-        route.post(
-            "/organizations/{organization}/styles/preview",
-            styles::preview_new,
-        );
-        route.post(
-            "/organizations/{organization}/styles/import-sld",
-            styles::import_sld,
-        );
+        route.post("/organizations/{organization}/styles/preview", styles::preview_new);
+        route.post("/organizations/{organization}/styles/import-sld", styles::import_sld);
         route.get("/organizations/{organization}/styles/{style}", styles::show);
         route.patch("/organizations/{organization}/styles/{style}", styles::update);
         route.delete("/organizations/{organization}/styles/{style}", styles::destroy);
-        route.post(
-            "/organizations/{organization}/styles/{style}/preview",
-            styles::preview,
-        );
+        route.post("/organizations/{organization}/styles/{style}/preview", styles::preview);
         route.get("/organizations/{organization}/styles/{style}/sld", styles::sld);
 
         route.get("/organizations/{organization}/datasets/{dataset}", datasets::show);

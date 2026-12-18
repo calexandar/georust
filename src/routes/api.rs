@@ -98,10 +98,7 @@ pub fn routes(route: &mut Router) {
             );
             route.get("/organizations/{organization}/styles/{style}", api::styles::show);
             route.patch("/organizations/{organization}/styles/{style}", api::styles::update);
-            route.delete(
-                "/organizations/{organization}/styles/{style}",
-                api::styles::destroy,
-            );
+            route.delete("/organizations/{organization}/styles/{style}", api::styles::destroy);
             route.get(
                 "/organizations/{organization}/styles/{style}/versions",
                 api::styles::versions,

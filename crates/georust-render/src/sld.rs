@@ -9,7 +9,7 @@
 use std::fmt::Write;
 
 use crate::style::{
-    AttributeFilter, FilterOperator, FilterValue, FillStyle, HaloStyle, LabelSource, PointShape, StrokeStyle,
+    AttributeFilter, FillStyle, FilterOperator, FilterValue, HaloStyle, LabelSource, PointShape, StrokeStyle,
     StyleDefinition, StyleRule, Symbolizer,
 };
 
@@ -35,7 +35,11 @@ pub fn import_sld(xml: &str) -> Result<StyleDefinition, SldError> {
     }
 
     let layer = one_child(&root, &["UserLayer", "NamedLayer"], "StyledLayerDescriptor")?;
-    let style_name = if layer.name == "UserLayer" { "UserStyle" } else { "NamedStyle" };
+    let style_name = if layer.name == "UserLayer" {
+        "UserStyle"
+    } else {
+        "NamedStyle"
+    };
     let style = one_child(layer, &[style_name], &layer.name)?;
     let feature_type_style = one_child(style, &["FeatureTypeStyle"], style_name)?;
 
@@ -157,9 +161,7 @@ fn parse_point_symbolizer(element: &Element) -> Result<Symbolizer, SldError> {
         match child.name.as_str() {
             "Mark" => {
                 if mark.is_some() {
-                    return Err(SldError::Invalid(
-                        "Graphic contains more than one Mark".to_owned(),
-                    ));
+                    return Err(SldError::Invalid("Graphic contains more than one Mark".to_owned()));
                 }
                 mark = Some(child);
             }
@@ -423,10 +425,7 @@ fn color_parameters(element: &Element) -> Result<ColorParameters, SldError> {
                 parameters.width = Some(parse_f64(value, "stroke-width")?);
             }
             other => {
-                return Err(SldError::Unsupported(format!(
-                    "{} parameter `{other}`",
-                    child.name
-                )));
+                return Err(SldError::Unsupported(format!("{} parameter `{other}`", child.name)));
             }
         }
     }
@@ -529,9 +528,7 @@ fn parse_literal(value: &str) -> FilterValue {
 
 fn parse_sld_color(value: &str) -> Result<String, SldError> {
     let Some(hex) = value.strip_prefix('#') else {
-        return Err(SldError::Unsupported(format!(
-            "color `{value}` (use #RRGGBB or #RGB)"
-        )));
+        return Err(SldError::Unsupported(format!("color `{value}` (use #RRGGBB or #RGB)")));
     };
 
     if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -549,9 +546,7 @@ fn parse_sld_color(value: &str) -> Result<String, SldError> {
             }
             Ok(expanded.to_ascii_uppercase())
         }
-        _ => Err(SldError::Invalid(format!(
-            "color `{value}` must use #RRGGBB or #RGB"
-        ))),
+        _ => Err(SldError::Invalid(format!("color `{value}` must use #RRGGBB or #RGB"))),
     }
 }
 
@@ -594,12 +589,7 @@ fn one_child<'a>(element: &'a Element, allowed: &[&str], context: &str) -> Resul
         }
     }
 
-    found.ok_or_else(|| {
-        SldError::Invalid(format!(
-            "{context} must contain one {}",
-            allowed.join(" or ")
-        ))
-    })
+    found.ok_or_else(|| SldError::Invalid(format!("{context} must contain one {}", allowed.join(" or "))))
 }
 
 fn ensure_no_text(element: &Element) -> Result<(), SldError> {
@@ -650,7 +640,11 @@ fn write_filter(xml: &mut String, filters: &[AttributeFilter]) {
         xml.push_str("            <ogc:And>\n");
     }
 
-    let indent = if filters.len() > 1 { "              " } else { "            " };
+    let indent = if filters.len() > 1 {
+        "              "
+    } else {
+        "            "
+    };
 
     for filter in filters {
         let tag = match filter.operator {
@@ -869,10 +863,7 @@ fn parse_tree(xml: &str) -> Result<Element, SldError> {
                 let Some((_, attributes)) = pending.as_mut() else {
                     return Err(SldError::Xml("attribute outside an element".to_owned()));
                 };
-                attributes.push((
-                    local.as_str().to_owned(),
-                    unescape(value.as_str())?,
-                ));
+                attributes.push((local.as_str().to_owned(), unescape(value.as_str())?));
             }
             xmlparser::Token::ElementEnd { end, .. } => match end {
                 xmlparser::ElementEnd::Open => {
@@ -928,11 +919,7 @@ fn parse_tree(xml: &str) -> Result<Element, SldError> {
     root.ok_or_else(|| SldError::Xml("the document has no root element".to_owned()))
 }
 
-fn finish_element(
-    element: Element,
-    stack: &mut Vec<Element>,
-    root: &mut Option<Element>,
-) -> Result<(), SldError> {
+fn finish_element(element: Element, stack: &mut Vec<Element>, root: &mut Option<Element>) -> Result<(), SldError> {
     if let Some(parent) = stack.last_mut() {
         parent.children.push(element);
     } else if root.is_some() {
@@ -978,9 +965,7 @@ fn unescape(value: &str) -> Result<String, SldError> {
                 decoded.push(character);
             }
             _ => {
-                return Err(SldError::Unsupported(format!(
-                    "XML entity reference `&{reference};`"
-                )));
+                return Err(SldError::Unsupported(format!("XML entity reference `&{reference};`")));
             }
         }
 

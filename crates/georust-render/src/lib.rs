@@ -8,11 +8,9 @@ mod renderer;
 mod sld;
 mod style;
 
-pub use renderer::{
-    MAX_DIMENSION, MAX_PIXELS, MapRenderer, RenderError, RenderFeature, StyledLayer,
-};
+pub use renderer::{MAX_DIMENSION, MAX_PIXELS, MapRenderer, RenderError, RenderFeature, StyledLayer};
 pub use sld::{SldError, export_sld, import_sld};
 pub use style::{
-    AttributeFilter, FilterOperator, FilterValue, FillStyle, HaloStyle, LabelSource, PointShape,
-    StrokeStyle, StyleDefinition, StyleRule, Symbolizer, builtin_style, parse_hex_color,
+    AttributeFilter, FillStyle, FilterOperator, FilterValue, HaloStyle, LabelSource, PointShape, StrokeStyle,
+    StyleDefinition, StyleRule, Symbolizer, builtin_style, parse_hex_color,
 };

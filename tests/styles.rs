@@ -452,9 +452,7 @@ async fn pre_and_post_save_previews_and_sld_round_trip(app: Application) -> lara
     response.assert_ok().assert_header_contains("content-type", "image/png");
 
     let export = app.get(format!("{style_path}/sld")).acting_as(&admin).await;
-    export
-        .assert_ok()
-        .assert_header_contains("content-disposition", ".sld");
+    export.assert_ok().assert_header_contains("content-disposition", ".sld");
     let xml = export.text();
     assert!(xml.contains("<StyledLayerDescriptor"));
     assert!(xml.contains("<CssParameter"));
@@ -598,9 +596,7 @@ async fn management_api_styles_use_scoped_tokens_and_version_history(app: Applic
         .assert_forbidden();
 
     let export = app.get(format!("{style_path}/sld")).token(&reader).await;
-    export
-        .assert_ok()
-        .assert_header_contains("content-disposition", ".sld");
+    export.assert_ok().assert_header_contains("content-disposition", ".sld");
     assert!(export.text().contains("<StyledLayerDescriptor"));
 
     let imported = app
@@ -631,7 +627,13 @@ async fn management_api_styles_use_scoped_tokens_and_version_history(app: Applic
     app.delete(&style_path).token(&writer).await.assert_no_content();
 
     assert!(Style::find(style_id).await?.is_none());
-    assert!(StyleVersion::query().filter(StyleVersion::style_id.eq(style_id)).get().await?.is_empty());
+    assert!(
+        StyleVersion::query()
+            .filter(StyleVersion::style_id.eq(style_id))
+            .get()
+            .await?
+            .is_empty()
+    );
 
     let other = support::make_organization("Beta", "beta-styles-api").await?;
     let other_admin = support::make_user("Other", "style-api-other@example.com").await?;

@@ -56,11 +56,7 @@ async fn get_map(map: GetMapRequest) -> Response {
             Ok(collection) => collection,
             Err(error) => return exception(error),
         };
-        let requested_style = map
-            .styles
-            .get(index)
-            .map(String::as_str)
-            .unwrap_or("default");
+        let requested_style = map.styles.get(index).map(String::as_str).unwrap_or("default");
         let Some(style) = styles::resolve_style(
             &collection.styles,
             collection.layer.default_style.as_deref(),
@@ -139,13 +135,7 @@ async fn get_map(map: GetMapRequest) -> Response {
     } else {
         [255, 255, 255, 255]
     };
-    let renderer = match MapRenderer::new(
-        map.bbox,
-        map.width,
-        map.height,
-        background,
-        scale_denominator,
-    ) {
+    let renderer = match MapRenderer::new(map.bbox, map.width, map.height, background, scale_denominator) {
         Ok(renderer) => renderer,
         Err(error) => return exception(WmsError::invalid("BBOX", error.to_string())),
     };

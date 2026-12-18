@@ -225,9 +225,7 @@ fn validate_rule(rule: &StyleRule, prefix: &str) -> Result<(), String> {
     if let (Some(min), Some(max)) = (rule.min_scale, rule.max_scale)
         && min > max
     {
-        return Err(format!(
-            "{prefix}.min_scale cannot be greater than {prefix}.max_scale."
-        ));
+        return Err(format!("{prefix}.min_scale cannot be greater than {prefix}.max_scale."));
     }
 
     if rule.filters.len() > 16 {
@@ -270,12 +268,7 @@ fn validate_rule(rule: &StyleRule, prefix: &str) -> Result<(), String> {
 
 fn validate_symbolizer(symbolizer: &Symbolizer, prefix: &str) -> Result<(), String> {
     match symbolizer {
-        Symbolizer::Point {
-            size,
-            fill,
-            stroke,
-            ..
-        } => {
+        Symbolizer::Point { size, fill, stroke, .. } => {
             validate_size(*size, &format!("{prefix}.size"))?;
             if fill.is_none() && stroke.is_none() {
                 return Err(format!("{prefix} must define a fill, a stroke, or both."));
@@ -311,9 +304,7 @@ fn validate_symbolizer(symbolizer: &Symbolizer, prefix: &str) -> Result<(), Stri
                 validate_color(&halo.color, &format!("{prefix}.halo.color"))?;
                 validate_opacity(halo.opacity, &format!("{prefix}.halo.opacity"))?;
                 if !halo.width.is_finite() || halo.width <= 0.0 || halo.width > 10.0 {
-                    return Err(format!(
-                        "{prefix}.halo.width must be greater than 0 and at most 10."
-                    ));
+                    return Err(format!("{prefix}.halo.width must be greater than 0 and at most 10."));
                 }
             }
             match label {
@@ -376,9 +367,7 @@ fn validate_size(size: f64, prefix: &str) -> Result<(), String> {
 
 fn validate_color(value: &str, prefix: &str) -> Result<(), String> {
     if parse_hex_color(value).is_none() {
-        return Err(format!(
-            "{prefix} must be a color in #RRGGBB form; got `{value}`."
-        ));
+        return Err(format!("{prefix} must be a color in #RRGGBB form; got `{value}`."));
     }
 
     Ok(())

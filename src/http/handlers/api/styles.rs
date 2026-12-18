@@ -6,17 +6,14 @@ use crate::domain::styles as style_domain;
 use crate::http::api::Data;
 use crate::http::guards;
 use crate::http::handlers::styles::{
-    ImportSld, PreviewStyle, StoreStyle, UpdateStyle, ensure_style_belongs, parse_definition, parse_sld,
-    preview_png, sld,
+    ImportSld, PreviewStyle, StoreStyle, UpdateStyle, ensure_style_belongs, parse_definition, parse_sld, preview_png,
+    sld,
 };
 use crate::models::{Organization, Style, StylePolicy, StyleVersion, User};
 
 use super::ensure_token_organization;
 
-pub async fn index(
-    user: Authenticated<User>,
-    organization: Organization,
-) -> laravel::Result<Json<Data<Vec<Style>>>> {
+pub async fn index(user: Authenticated<User>, organization: Organization) -> laravel::Result<Json<Data<Vec<Style>>>> {
     guards::require_scope("styles:read")?;
     ensure_token_organization(organization.id)?;
     user.authorize(StylePolicy::view_any, &organization).await?;
