@@ -210,16 +210,16 @@ fn validate_rule(rule: &StyleRule, prefix: &str) -> Result<(), String> {
         return Err(format!("{prefix}.name must be at most 100 characters."));
     }
 
-    if let Some(scale) = rule.min_scale {
-        if !scale.is_finite() || scale < 0.0 {
-            return Err(format!("{prefix}.min_scale must be a finite non-negative number."));
-        }
+    if let Some(scale) = rule.min_scale
+        && (!scale.is_finite() || scale < 0.0)
+    {
+        return Err(format!("{prefix}.min_scale must be a finite non-negative number."));
     }
 
-    if let Some(scale) = rule.max_scale {
-        if !scale.is_finite() || scale < 0.0 {
-            return Err(format!("{prefix}.max_scale must be a finite non-negative number."));
-        }
+    if let Some(scale) = rule.max_scale
+        && (!scale.is_finite() || scale < 0.0)
+    {
+        return Err(format!("{prefix}.max_scale must be a finite non-negative number."));
     }
 
     if let (Some(min), Some(max)) = (rule.min_scale, rule.max_scale)

@@ -119,21 +119,34 @@ workspace `unsafe_code = "forbid"` lint still applies. Geometry arrives already
 transformed to the map CRS's x/y order; the control plane owns WMS parsing,
 layer lookup, bounded PostGIS reads, and CRS negotiation.
 
+**Phase 7 style layer:** the same crate now owns the canonical style schema and
+the practical SLD 1.0 subset. Styles support point, line, polygon, and text
+symbolizers; fill/stroke/opacity/size/label/halo properties; scale ranges; and
+AND-only attribute filters. Serde rejects unknown fields, and semantic
+validation rejects invalid colors, opacities, sizes, and empty symbolizer sets.
+SLD import/export uses `xmlparser` 0.13 and rejects unsupported constructs
+explicitly.
+
 **Verified:**
 
-- point, line, and polygon output with exact pixel assertions;
+- point, line, polygon, and text output with exact pixel assertions;
 - the y axis flips from north-up coordinates to top-down image rows;
 - multi-geometries and nested geometry collections draw;
 - transparent backgrounds encode with a zero alpha;
 - sizes above 2048 pixels per side or 4,194,304 pixels are rejected;
-- non-finite coordinates are skipped without panicking.
+- non-finite coordinates are skipped without panicking;
+- scale rules and attribute filters select the intended symbolizers;
+- labels render from feature properties with optional halos;
+- SLD import/export round-trips the built-in style and rejects malformed or
+  unsupported documents.
 
 **Run it:** `cargo test -p georust-render` and the real-PostGIS WMS tests with
 `GEORUST_TEST_DATABASE_URL` set.
 
-**Finding:** a small rasterizer covers the Phase 6 symbolization without a
-native dependency. The one open product decision is style: Phase 6 ships one
-deterministic built-in style, and the style registry is deferred to Phase 7.
+**Finding:** a small rasterizer covers map symbolization without a native
+dependency. The style registry lives in the control plane because it needs
+organization ownership, versioning, audit, and authorization; the renderer only
+evaluates the validated canonical definition.
 
 ## Version and license review
 
@@ -151,6 +164,7 @@ deterministic built-in style, and the style registry is deferred to Phase 7.
 | `thiserror` | 2.x | MIT OR Apache-2.0 | Use |
 | `serde` / `serde_json` | 1.x | MIT OR Apache-2.0 | Use |
 | `serde_urlencoded` | 0.7.x | MIT OR Apache-2.0 | Use; case-insensitive WMS query parsing |
+| `xmlparser` | 0.13.6 | MIT OR Apache-2.0 | Use; practical SLD import without DTD support |
 | `tokio` | 1.x | MIT | Use |
 | `gdal` (Rust) | 0.19.0 | MIT | Deferred; see below |
 | GDAL | 3.12.1 | MIT | Native CLI tools |

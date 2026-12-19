@@ -919,7 +919,7 @@ fn parse_tree(xml: &str) -> Result<Element, SldError> {
     root.ok_or_else(|| SldError::Xml("the document has no root element".to_owned()))
 }
 
-fn finish_element(element: Element, stack: &mut Vec<Element>, root: &mut Option<Element>) -> Result<(), SldError> {
+fn finish_element(element: Element, stack: &mut [Element], root: &mut Option<Element>) -> Result<(), SldError> {
     if let Some(parent) = stack.last_mut() {
         parent.children.push(element);
     } else if root.is_some() {

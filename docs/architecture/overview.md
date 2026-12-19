@@ -25,7 +25,9 @@ resolving published layers and delegating feature reads to the
 framework-independent PostGIS crate. Feature queries, geometry handling, and
 CRS transforms stay in the native crates rather than in Laravel handlers.
 Since Phase 6 it also mounts WMS 1.3.0 at `/wms`, delegating rasterization and
-PNG encoding to `georust-render`.
+PNG encoding to `georust-render`. Since Phase 7 it owns the reusable style
+registry, style versioning and previews, layer style associations, and SLD
+import/export, while the renderer evaluates the canonical style definition.
 
 ## Data plane
 
@@ -55,7 +57,8 @@ georust/
 ├── crates/
 │   ├── georust-formats/
 │   ├── georust-geometry/
-│   └── georust-postgis/
+│   ├── georust-postgis/
+│   └── georust-render/
 ├── database/                  # Control-plane migrations and seeders
 ├── resources/js/              # Inertia + React dashboard
 ├── docs/
@@ -164,8 +167,30 @@ coordination requirement exists.
   50,000 features across all requested layers, ten layers, ten feature-info
   results per query layer, and a 20-second database read.
 - Failures are WMS `ServiceExceptionReport` documents with protocol exception
-  codes. JPEG, SVG, legends, dimensions, filters, and style-registry lookups
-  remain out of scope.
+  codes. JPEG, SVG, legends, dimensions, and vendor parameters remain out of
+  scope.
+
+## Phase 7 state
+
+- `georust-render` owns the canonical style schema: point, line, polygon, and
+  text symbolizers; fill, stroke, opacity, size, label, and halo properties;
+  scale ranges; and AND-only attribute filters. Unknown properties are rejected
+  rather than ignored.
+- The style registry stores organization-scoped styles with UUIDv7 public ids,
+  append-only version snapshots, audit records, and normalized unique names.
+  The dashboard and management API provide create, edit, preview, delete, and
+  SLD import/export.
+- Layers associate many reusable styles through `layer_style` and choose one as
+  their default. Default selection through the association endpoint must be one
+  of the associated styles.
+- Draft previews render a PNG without saving the style, using either a selected
+  organization layer or a deterministic sample scene.
+- WMS advertises associated styles in capabilities, resolves `STYLES` against
+  them, passes attributes to the renderer for filters and labels, and computes
+  a scale denominator for scale-dependent rules.
+- The SLD subset supports one layer/style, rules, scale ranges, AND-only
+  filters, point marks, line and polygon symbolizers, and text labels. `Or`,
+  `Not`, dash arrays, and other unsupported constructs fail explicitly.
 
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
@@ -178,4 +203,6 @@ for the Phase 4 decisions, and
 [`docs/adr/0007-geometry-and-crs-engine.md`](../adr/0007-geometry-and-crs-engine.md)
 for the Phase 5 decisions, and
 [`docs/adr/0008-wms-map-rendering.md`](../adr/0008-wms-map-rendering.md)
-for the Phase 6 decisions.
+for the Phase 6 decisions, and
+[`docs/adr/0009-styles-and-cartography.md`](../adr/0009-styles-and-cartography.md)
+for the Phase 7 decisions.

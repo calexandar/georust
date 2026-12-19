@@ -139,7 +139,12 @@ export default function Show({
                             <div className="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
                                 <SectionTitle>Configuration</SectionTitle>
                             </div>
-                            <LayerForm organizationId={organization.id} layer={layer} dataset={dataset} />
+                            <LayerForm
+                                key={`${layer.default_style ?? ''}:${layer.updated_at}`}
+                                organizationId={organization.id}
+                                layer={layer}
+                                dataset={dataset}
+                            />
                         </Card>
                     )}
 
@@ -443,6 +448,7 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
         exposed_attributes: [...layer.exposed_attributes],
         default_limit: String(layer.default_limit),
         max_limit: String(layer.max_limit),
+        default_style: layer.default_style ?? '',
     });
 
     function toggleAttribute(name: string, checked: boolean) {
@@ -471,6 +477,7 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
                 .filter((value) => Number.isFinite(value)),
             default_limit: Number(data.default_limit || 1000),
             max_limit: Number(data.max_limit || 10000),
+            default_style: data.default_style.trim() === '' ? null : data.default_style,
         }));
 
         form.patch(`/organizations/${organizationId}/layers/${layer.public_id}`, { preserveScroll: true });

@@ -158,8 +158,9 @@ export default function Preview({
                     </Card>
 
                     <Card className="p-5 text-sm text-zinc-500 dark:text-zinc-400">
-                        Map rendering and public service endpoints arrive in later phases. This preview shows the
-                        validated configuration that those services will read.
+                        Published layers are served through OGC API - Features and WMS at <code>/wms</code>. WMS maps
+                        use the styles associated with the layer and fall back to the built-in style when no default is
+                        configured.
                     </Card>
                 </div>
             </div>

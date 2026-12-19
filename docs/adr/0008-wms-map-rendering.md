@@ -42,9 +42,10 @@ place.
   fill rule.
 
 The renderer also draws rectangles, triangles, multi-geometries, and geometry
-collections. Non-finite coordinates are skipped rather than panicking. Phase 7's
-style registry will replace the built-in defaults; the WMS layer's
-`default_style` key is intentionally not interpreted yet.
+collections. Non-finite coordinates are skipped rather than panicking. Phase 7
+adds the reusable style registry and symbolizer schema on top of this renderer;
+the built-in style remains the fallback for layers without an associated
+default.
 
 **WMS protocol module.** `src/wms` parses requests, builds capabilities XML,
 and models service exceptions. Parameter names are matched case-insensitively,
@@ -60,9 +61,17 @@ layer's `public_id`, matching the OGC API collection id, and capabilities
 advertise the same three CRS values as the feature service.
 
 **Layers and styles.** Comma-separated `LAYERS` values are rendered in request
-order. Each name must resolve to a public PostGIS layer. Only the empty style
-and `default` are accepted, and capabilities advertise a single `default`
+order. Each name must resolve to a public PostGIS layer. Since Phase 7, each
+`STYLES` entry may name any style associated with that layer. An empty entry or
+`default` selects the layer's configured default, falling back to the built-in
+style. Capabilities advertise the built-in `default` style plus every associated
 style. A request may combine up to ten layers.
+
+**Scale-aware rendering.** `GetMap` computes a scale denominator from the
+request width and extent (metres for EPSG:3857, or longitude span adjusted by the
+centre latitude for geographic CRS). Style rules whose scale range does not
+contain that denominator are skipped, and feature attributes are passed to the
+renderer so attribute filters and property labels can be evaluated.
 
 **Limits.** The service enforces:
 
@@ -98,10 +107,12 @@ is a GeoJSON `FeatureCollection` with the layer's feature links. Only
   caching, asynchronous map jobs, and a separate map server deployment remain
   future work.
 - JPEG, SVG, legends, time and elevation dimensions, filters, and vendor
-  parameters are not supported in Phase 6.
-- The built-in style is deliberately plain. Published layers that specify a
-  `default_style` key still render with the built-in defaults until the style
-  registry exists.
+  parameters are not supported in Phase 6. Phase 7 adds scale ranges, attribute
+  filters, and text symbolizers through the style registry; advanced SLD
+  constructs and collision-aware label placement remain out of scope.
+- The built-in style is deliberately plain. It is now the fallback when a layer
+  has no configured default; associated styles are resolved through the Phase 7
+  registry.
 - Antimeridian-crossing boxes, vertical coordinates, and grid-shift dependent
   datums keep the same limitations as the feature service.
 - Feature count is enforced per map request, not per layer, so combining layers
@@ -114,8 +125,9 @@ is a GeoJSON `FeatureCollection` with the layer's feature links. Only
   invalid-size rejection, and non-finite coordinate handling.
 - Real-PostGIS WMS tests cover capabilities accuracy, PNG output in CRS84,
   EPSG:4326, and EPSG:3857, EPSG:4326 axis order, multi-layer rendering,
-  feature information at a pixel, invalid parameters and exception codes, and
-  the feature budget.
+  feature information at a pixel, invalid parameters and exception codes, the
+  feature budget, associated-style selection, capabilities style advertising,
+  and unknown-style exceptions.
 - `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo test --workspace` run with a PostGIS test database, alongside
   `npm run types:check` and `npm run check`.

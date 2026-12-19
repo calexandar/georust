@@ -179,7 +179,7 @@ impl MapRenderer {
                 if let Some((x, y)) = representative_point(&feature.geometry)
                     && let Some(text) = resolve_label(label, &feature.attributes)
                 {
-                    self.draw_text(pixmap, x, y, &text, *size, fill, halo.as_ref());
+                    self.draw_text(pixmap, (x, y), &text, *size, fill, halo.as_ref());
                 }
             }
         }
@@ -389,14 +389,13 @@ impl MapRenderer {
     fn draw_text(
         &self,
         pixmap: &mut Pixmap,
-        x: f64,
-        y: f64,
+        anchor: (f64, f64),
         text: &str,
         size: f64,
         fill: &FillStyle,
         halo: Option<&HaloStyle>,
     ) {
-        let Some((center_x, center_y)) = self.to_pixel(x, y) else {
+        let Some((center_x, center_y)) = self.to_pixel(anchor.0, anchor.1) else {
             return;
         };
 

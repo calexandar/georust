@@ -38,9 +38,11 @@ deciding whether a layer may be served.
    applies the same filter, so a disabled or unpublished layer is treated as
    missing by future data-plane services. Management authorization still checks
    organization membership and roles independently.
-6. **Styles are referenced, not implemented.** `default_style` stores a style
-   key for later rendering phases. A full style registry and `LayerStyle`
-   assignment belong to Phase 7.
+6. **Styles are referenced, not embedded.** `default_style` stores the name of a
+   reusable style. Phase 3 kept the key intentionally loose; Phase 7 adds the
+   style registry, the `layer_style` association, and validation that a default
+   selected through the association endpoint belongs to the layer. WMS resolves
+   the default against associated styles and falls back to the built-in style.
 7. **The management API mirrors the dashboard.** Layer endpoints use dedicated
    `layers:read` and `layers:write` token scopes and enforce the same
    organization ownership, validation, versioning, and audit behavior as the
@@ -57,5 +59,6 @@ deciding whether a layer may be served.
   unpublished.
 - Public collection identifiers are stable and non-enumerable, but the
   human-readable layer name must remain unique within an organization.
-- The style key is intentionally loose until the style registry exists; no
-  rendering behavior is implied in this phase.
+- The style key remains a layer-level default, while the Phase 7 registry owns
+  the reusable definitions and the many-to-many layer association. Layers
+  without a configured default continue to render with the built-in style.
