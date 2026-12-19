@@ -28,6 +28,9 @@ Since Phase 6 it also mounts WMS 1.3.0 at `/wms`, delegating rasterization and
 PNG encoding to `georust-render`. Since Phase 7 it owns the reusable style
 registry, style versioning and previews, layer style associations, and SLD
 import/export, while the renderer evaluates the canonical style definition.
+Since Phase 8 it also serves OGC API - Tiles endpoints and caches generated
+Mapbox Vector Tiles in PostgreSQL, with optional bounded seeding jobs; tile
+matrix math and MVT encoding live in `georust-tiles`.
 
 ## Data plane
 
@@ -40,12 +43,13 @@ boundaries rather than a large speculative workspace:
 | `crates/georust-formats` | Inspect file-backed geospatial sources | GeoPackage, Shapefile, and GeoTIFF metadata through GDAL |
 | `crates/georust-geometry` | Geometry and CRS operations | Validate geometry and transform coordinates with a pure-Rust PROJ implementation |
 | `crates/georust-render` | Map rasterization and symbolization | Draw points, lines, and polygons to PNG with a pure-Rust rasterizer |
+| `crates/georust-tiles` | Tile matrix sets and vector tiles | Deterministic tile coordinates, bounds, scale, and Mapbox Vector Tile encoding |
 
-These crates are framework-independent. The OGC API - Features and WMS services
-are currently mounted in the control plane and depend on `georust-postgis`,
-`georust-geometry`, and `georust-render` directly. A separate deployable server
-(`apps/geospatial-server`) can take over that role when the data plane needs an
-independent deployment.
+These crates are framework-independent. The OGC API - Features, OGC API - Tiles,
+and WMS services are currently mounted in the control plane and depend on
+`georust-postgis`, `georust-geometry`, `georust-render`, and `georust-tiles`
+directly. A separate deployable server (`apps/geospatial-server`) can take over
+that role when the data plane needs an independent deployment.
 
 ## Workspace layout
 
@@ -58,7 +62,8 @@ georust/
 │   ├── georust-formats/
 │   ├── georust-geometry/
 │   ├── georust-postgis/
-│   └── georust-render/
+│   ├── georust-render/
+│   └── georust-tiles/
 ├── database/                  # Control-plane migrations and seeders
 ├── resources/js/              # Inertia + React dashboard
 ├── docs/
@@ -68,7 +73,7 @@ georust/
 └── tests/                     # Control-plane HTTP feature tests
 ```
 
-Production crates for tiles, WFS, and raster access are added only when those
+Production crates for WFS and raster access are added only when those
 capabilities begin, not as empty placeholders.
 
 ## Communication and deployment
@@ -192,6 +197,30 @@ coordination requirement exists.
   filters, point marks, line and polygon symbolizers, and text labels. `Or`,
   `Not`, dash arrays, and other unsupported constructs fail explicitly.
 
+## Phase 8 state
+
+- `georust-tiles` defines deterministic tile matrix sets (`WebMercatorQuad` and
+  `WorldCRS84Quad`), tile bounds, row/column lookup, and scale denominators, and
+  encodes deterministic Mapbox Vector Tiles in pure Rust.
+- OGC API - Tiles endpoints serve tile matrix sets, collection tilesets, tileset
+  metadata, and vector tiles at
+  `/collections/{collection}/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}`.
+  Tile coordinates use the OGC `z/y/x` order and optional `?style=` selects an
+  associated layer style; the layer default is used otherwise.
+- Vector tiles are generated from bounded, timed PostGIS reads (10,000 features
+  and 20 seconds per tile), filtered through the resolved style rules, validated,
+  transformed into the matrix set CRS, and capped at 4 MiB encoded size.
+- The database-backed `tile_cache` is keyed by layer, style, matrix set,
+  coordinate, and configuration version derived from the latest append-only
+  layer version and style version. Layer and style configuration changes delete
+  affected cache rows and bump the version so stale tiles are never served.
+- Tile responses use `application/vnd.mapbox-vector-tile`, a strong SHA-256
+  ETag, `Cache-Control: public, max-age=0, must-revalidate`, and answer matching
+  `If-None-Match` requests with `304 Not Modified`.
+- Optional tile seeding jobs warm the cache for a bounded zoom range (at most
+  10,000 tiles), record progress, check for cancellation between tiles, and are
+  managed through the API with `tiles:read` and `tiles:write` scopes.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
@@ -205,4 +234,6 @@ for the Phase 5 decisions, and
 [`docs/adr/0008-wms-map-rendering.md`](../adr/0008-wms-map-rendering.md)
 for the Phase 6 decisions, and
 [`docs/adr/0009-styles-and-cartography.md`](../adr/0009-styles-and-cartography.md)
-for the Phase 7 decisions.
+for the Phase 7 decisions, and
+[`docs/adr/0010-tiles-and-caching.md`](../adr/0010-tiles-and-caching.md)
+for the Phase 8 decisions.

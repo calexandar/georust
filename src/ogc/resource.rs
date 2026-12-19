@@ -57,6 +57,9 @@ pub fn landing_value() -> Value {
                 .title("API definition"),
             Link::new("/conformance", "conformance").media_type("application/json"),
             Link::new("/collections", "data").media_type("application/json").title("Collections"),
+            Link::new("/tileMatrixSets", "http://www.opengis.net/def/rel/ogc/1.0/tiling-schemes")
+                .media_type("application/json")
+                .title("Tile matrix sets"),
         ],
     })
 }
@@ -83,6 +86,9 @@ pub fn collection_value(collection: &CollectionMetadata) -> Value {
         Link::new(format!("/collections/{}/items", collection.id), "items")
             .media_type("application/geo+json")
             .title("Features"),
+        Link::new(format!("/collections/{}/tiles", collection.id), "tiles")
+            .media_type("application/json")
+            .title("Vector tiles"),
     ];
     let supported_crs = Crs::SUPPORTED.map(Crs::uri);
 

@@ -6,6 +6,7 @@ mod import;
 mod layer;
 mod organization;
 mod style;
+mod tile;
 mod user;
 mod workspace;
 
@@ -17,5 +18,6 @@ pub use import::{Import, ImportStatus};
 pub use layer::{Layer, LayerConfiguration, LayerPolicy, LayerVersion};
 pub use organization::{Organization, OrganizationFactory, OrganizationMember, OrganizationPolicy, Role};
 pub use style::{Style, StylePolicy, StyleVersion};
+pub use tile::{TileCache, TileSeed, TileSeedStatus};
 pub use user::{User, UserFactory};
 pub use workspace::{Workspace, WorkspacePolicy};

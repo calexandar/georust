@@ -1,9 +1,9 @@
 {
     "openapi": "3.0.3",
     "info": {
-        "title": "GeoRust OGC API - Features",
+        "title": "GeoRust OGC API - Features and Tiles",
         "version": "0.1.0",
-        "description": "Read-only OGC API - Features service for published, PostGIS-backed GeoRust layers. Feature coordinates can be requested in CRS84, EPSG:4326, or EPSG:3857."
+        "description": "Read-only OGC API - Features and Tiles service for published, PostGIS-backed GeoRust layers. Feature coordinates can be requested in CRS84, EPSG:4326, or EPSG:3857; vector tiles are encoded as Mapbox Vector Tiles in the WebMercatorQuad and WorldCRS84Quad tile matrix sets."
     },
     "servers": [
         {
@@ -99,6 +99,167 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Collection"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}/tiles": {
+            "get": {
+                "summary": "List a collection's tile sets",
+                "operationId": "getCollectionTilesets",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tile sets available for the collection.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Tilesets"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}/tiles/{tileMatrixSetId}": {
+            "get": {
+                "summary": "Describe a collection's tile set",
+                "operationId": "getCollectionTileset",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/TileMatrixSetId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Metadata for one tile set.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Tileset"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/collections/{collectionId}/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}": {
+            "get": {
+                "summary": "Get a vector tile",
+                "operationId": "getCollectionTile",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CollectionId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/TileMatrixSetId"
+                    },
+                    {
+                        "$ref": "#/components/parameters/TileMatrix"
+                    },
+                    {
+                        "$ref": "#/components/parameters/TileRow"
+                    },
+                    {
+                        "$ref": "#/components/parameters/TileCol"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Style"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A Mapbox Vector Tile with a strong ETag for cache revalidation.",
+                        "headers": {
+                            "ETag": {
+                                "description": "A strong validator derived from the tile body.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Cache-Control": {
+                                "description": "Clients must revalidate tiles with the ETag.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/vnd.mapbox-vector-tile": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "The tile matches the supplied If-None-Match validator."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidParameter"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/tileMatrixSets": {
+            "get": {
+                "summary": "List tile matrix sets",
+                "operationId": "getTileMatrixSets",
+                "responses": {
+                    "200": {
+                        "description": "The supported tile matrix sets.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TileMatrixSets"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tileMatrixSets/{tileMatrixSetId}": {
+            "get": {
+                "summary": "Describe a tile matrix set",
+                "operationId": "getTileMatrixSet",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/TileMatrixSetId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tile matrices in the set.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TileMatrixSet"
                                 }
                             }
                         }
@@ -290,6 +451,56 @@
                         "http://www.opengis.net/def/crs/EPSG/0/3857"
                     ]
                 }
+            },
+            "TileMatrixSetId": {
+                "name": "tileMatrixSetId",
+                "in": "path",
+                "required": true,
+                "description": "The supported tile matrix set identifier.",
+                "schema": {
+                    "type": "string",
+                    "enum": ["WebMercatorQuad", "WorldCRS84Quad"]
+                }
+            },
+            "TileMatrix": {
+                "name": "tileMatrix",
+                "in": "path",
+                "required": true,
+                "description": "The zoom level in the tile matrix.",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 22
+                }
+            },
+            "TileRow": {
+                "name": "tileRow",
+                "in": "path",
+                "required": true,
+                "description": "The tile row, increasing from north to south.",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "TileCol": {
+                "name": "tileCol",
+                "in": "path",
+                "required": true,
+                "description": "The tile column, increasing from west to east.",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "Style": {
+                "name": "style",
+                "in": "query",
+                "required": false,
+                "description": "An associated layer style name. The layer default is used when omitted; `default` also selects the layer default.",
+                "schema": {
+                    "type": "string"
+                }
             }
         },
         "responses": {
@@ -479,6 +690,160 @@
                     "properties": {
                         "type": "object",
                         "nullable": true
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "TileMatrixSets": {
+                "type": "object",
+                "required": ["tileMatrixSets", "links"],
+                "properties": {
+                    "tileMatrixSets": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "title", "uri", "crs", "links"],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "uri": {
+                                    "type": "string"
+                                },
+                                "crs": {
+                                    "type": "string"
+                                },
+                                "links": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Link"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "TileMatrixSet": {
+                "type": "object",
+                "required": ["id", "title", "uri", "crs", "tileMatrices", "links"],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "uri": {
+                        "type": "string"
+                    },
+                    "crs": {
+                        "type": "string"
+                    },
+                    "tileMatrices": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "scaleDenominator",
+                                "cellSize",
+                                "cornerOfOrigin",
+                                "pointOfOrigin",
+                                "tileWidth",
+                                "tileHeight",
+                                "matrixWidth",
+                                "matrixHeight"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "scaleDenominator": {
+                                    "type": "number"
+                                },
+                                "cellSize": {
+                                    "type": "number"
+                                },
+                                "cornerOfOrigin": {
+                                    "type": "string"
+                                },
+                                "pointOfOrigin": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "number"
+                                    }
+                                },
+                                "tileWidth": {
+                                    "type": "integer"
+                                },
+                                "tileHeight": {
+                                    "type": "integer"
+                                },
+                                "matrixWidth": {
+                                    "type": "integer"
+                                },
+                                "matrixHeight": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "Tilesets": {
+                "type": "object",
+                "required": ["tilesets", "links"],
+                "properties": {
+                    "tilesets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Tileset"
+                        }
+                    },
+                    "links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Link"
+                        }
+                    }
+                }
+            },
+            "Tileset": {
+                "type": "object",
+                "required": ["title", "dataType", "crs", "tileMatrixSetURI", "links"],
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "dataType": {
+                        "type": "string"
+                    },
+                    "crs": {
+                        "type": "string"
+                    },
+                    "tileMatrixSetURI": {
+                        "type": "string"
                     },
                     "links": {
                         "type": "array",

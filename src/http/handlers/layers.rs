@@ -217,6 +217,7 @@ pub async fn destroy(user: Authenticated<User>, organization: Organization, laye
     )
     .await?;
 
+    crate::domain::tiles::invalidate_layer(layer.id).await?;
     layer.delete().await?;
 
     Ok(Redirect::to(format!("/organizations/{}/layers", organization.id)))

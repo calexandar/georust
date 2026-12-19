@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-
 use geo_types::{Coord, Geometry, Point, Polygon};
 use georust_geometry::BoundingBox;
 use serde_json::{Map, Value};
@@ -8,8 +6,7 @@ use tiny_skia::{
 };
 
 use crate::style::{
-    AttributeFilter, FillStyle, FilterOperator, FilterValue, HaloStyle, LabelSource, PointShape, StrokeStyle,
-    StyleDefinition, StyleRule, Symbolizer, parse_hex_color,
+    FillStyle, HaloStyle, LabelSource, PointShape, StrokeStyle, StyleDefinition, StyleRule, Symbolizer, parse_hex_color,
 };
 
 /// The largest accepted image width or height.
@@ -137,21 +134,7 @@ impl MapRenderer {
     }
 
     fn rule_applies(&self, rule: &StyleRule, feature: &RenderFeature) -> bool {
-        if let Some(min) = rule.min_scale
-            && self.scale_denominator < min
-        {
-            return false;
-        }
-
-        if let Some(max) = rule.max_scale
-            && self.scale_denominator > max
-        {
-            return false;
-        }
-
-        rule.filters
-            .iter()
-            .all(|filter| filter_matches(filter, &feature.attributes))
+        rule.applies(self.scale_denominator, &feature.attributes)
     }
 
     fn draw_symbolizer(&self, pixmap: &mut Pixmap, symbolizer: &Symbolizer, feature: &RenderFeature) {
@@ -578,56 +561,6 @@ fn resolve_label(label: &LabelSource, attributes: &Map<String, Value>) -> Option
             Value::Bool(value) => Some(value.to_string()),
             _ => None,
         }),
-    }
-}
-
-fn filter_matches(filter: &AttributeFilter, attributes: &Map<String, Value>) -> bool {
-    let Some(attribute) = attributes.get(&filter.property) else {
-        return false;
-    };
-
-    match filter.value {
-        FilterValue::Bool(expected) => match attribute.as_bool() {
-            Some(actual) => compare_ordering(compare_bool(actual, expected), filter.operator),
-            None => false,
-        },
-        FilterValue::Number(expected) => match attribute.as_f64() {
-            Some(actual) => compare_ordering(compare_f64(actual, expected), filter.operator),
-            None => false,
-        },
-        FilterValue::String(ref expected) => match attribute.as_str() {
-            Some(actual) => compare_ordering(Some(actual.cmp(expected.as_str())), filter.operator),
-            None => false,
-        },
-    }
-}
-
-fn compare_bool(actual: bool, expected: bool) -> Option<Ordering> {
-    if actual == expected {
-        Some(Ordering::Equal)
-    } else {
-        // Booleans only support equality; inequality is expressed by ordering
-        // them false < true so `ne` still works.
-        Some(actual.cmp(&expected))
-    }
-}
-
-fn compare_f64(actual: f64, expected: f64) -> Option<Ordering> {
-    actual.partial_cmp(&expected)
-}
-
-fn compare_ordering(ordering: Option<Ordering>, operator: FilterOperator) -> bool {
-    let Some(ordering) = ordering else {
-        return false;
-    };
-
-    match operator {
-        FilterOperator::Eq => ordering == Ordering::Equal,
-        FilterOperator::Ne => ordering != Ordering::Equal,
-        FilterOperator::Lt => ordering == Ordering::Less,
-        FilterOperator::Lte => ordering != Ordering::Greater,
-        FilterOperator::Gt => ordering == Ordering::Greater,
-        FilterOperator::Gte => ordering != Ordering::Less,
     }
 }
 

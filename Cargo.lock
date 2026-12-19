@@ -1719,6 +1719,7 @@ dependencies = [
  "georust-geometry",
  "georust-postgis",
  "georust-render",
+ "georust-tiles",
  "hex",
  "laravel-rust",
  "mimalloc",
@@ -1777,6 +1778,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tiny-skia",
  "xmlparser",
+]
+
+[[package]]
+name = "georust-tiles"
+version = "0.1.0"
+dependencies = [
+ "geo-types",
+ "georust-geometry",
+ "serde_json",
 ]
 
 [[package]]

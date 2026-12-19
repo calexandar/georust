@@ -33,9 +33,11 @@ The Phase 0 spike crates live under `crates/`:
 - `georust-geometry` - Geometry validation and normalization, plus pure-Rust CRS
   transformation.
 - `georust-render` - Map symbolization and rasterization to PNG.
+- `georust-tiles` - Tile matrix sets and deterministic Mapbox Vector Tile
+  encoding.
 
-Only real spikes are members. Future crates (tiles, WFS server) are added when
-their phases begin.
+Only real spikes are members. Future crates (WFS server, raster access) are
+added when their phases begin.
 
 ## Results
 
@@ -147,6 +149,47 @@ explicitly.
 dependency. The style registry lives in the control plane because it needs
 organization ownership, versioning, audit, and authorization; the renderer only
 evaluates the validated canonical definition.
+
+### Vector tiles
+
+**Approach:** `georust-tiles` owns tile matrix math and MVT encoding with no
+third-party tile or protobuf dependency. `WebMercatorQuad` uses EPSG:3857 with
+`2^z` by `2^z` matrices; `WorldCRS84Quad` uses CRS84 with `2^(z+1)` columns by
+`2^z` rows so level zero spans the world in two tiles. Both cap zoom at 22 and
+tile size at 256 pixels. Tile bounds, row/column lookup from a point, and scale
+denominators evaluated at the tile center are deterministic.
+
+The control plane resolves published layers and styles, reads a bounded page of
+features from PostGIS (10,000 features and a 20-second timeout per tile),
+validates and transforms geometries into the tile matrix CRS, filters features
+through the resolved style's scale and attribute rules, and passes native
+coordinates to `encode_tile`. The encoder clips points, lines, and polygons to
+the tile bounds, maps them to y-down MVT tile coordinates, encodes properties
+in sorted key order, interns keys and values in first-seen order, and emits
+identical bytes for identical input.
+
+**Verified:**
+
+- tile matrix dimensions, origins, bounds, point lookup, and scale denominators
+  for both matrix sets;
+- deterministic MVT bytes for points, lines, polygons, clipping, empty layers,
+  and attribute value types;
+- real-PostGIS tile responses carry the MVT content type, strong ETag, and
+  revalidation headers, and matching `If-None-Match` requests return 304;
+- cached rows are removed when a layer or style configuration changes and the
+  regenerated tile carries a new configuration version and ETag;
+- oversized feature sets and invalid matrix coordinates, zooms, or styles are
+  rejected without caching;
+- seeding jobs warm every tile in the requested zoom range, report progress,
+  and stop when cancelled; zoom ranges above the 10,000-tile bound are rejected.
+
+**Run it:** `cargo test -p georust-tiles` and the real-PostGIS tile tests with
+`GEORUST_TEST_DATABASE_URL` set.
+
+**Finding:** a compact, dependency-free MVT encoder plus a database-backed
+cache covers the Phase 8 tile service without adding a tile server or external
+cache. Cache configuration versions derive from the existing layer and style
+version history, so invalidation is explicit and stale tiles cannot be served.
 
 ## Version and license review
 

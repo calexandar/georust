@@ -4,4 +4,6 @@ pub mod imports;
 pub mod layers;
 pub mod organizations;
 pub mod styles;
+pub mod tile_seeds;
+pub mod tiles;
 pub mod tokens;

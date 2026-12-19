@@ -10,5 +10,13 @@ pub fn routes(route: &mut Router) {
     route.get("/collections/{collection}", ogc::collections::show);
     route.get("/collections/{collection}/items", ogc::items::index);
     route.get("/collections/{collection}/items/{feature}", ogc::items::show);
+    route.get("/collections/{collection}/tiles", ogc::tiles::tilesets);
+    route.get("/collections/{collection}/tiles/{tile_matrix_set}", ogc::tiles::tileset);
+    route.get(
+        "/collections/{collection}/tiles/{tile_matrix_set}/{tile_matrix}/{tile_row}/{tile_col}",
+        ogc::tiles::tile,
+    );
+    route.get("/tileMatrixSets", ogc::tiles::matrix_sets);
+    route.get("/tileMatrixSets/{tile_matrix_set}", ogc::tiles::matrix_set);
     route.get("/wms", wms::service);
 }

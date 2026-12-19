@@ -257,7 +257,11 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
             "conformsTo.3",
             "http://www.opengis.net/spec/ogcapi-features-2/1.0/conf/crs",
         )
-        .assert_json_count_at("conformsTo", 4);
+        .assert_json_path(
+            "conformsTo.4",
+            "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/core",
+        )
+        .assert_json_count_at("conformsTo", 5);
 
     let api = app.get("/api").await;
     api.assert_ok()
@@ -267,6 +271,12 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
     assert_eq!(document["openapi"], "3.0.3");
     assert!(document["paths"]["/collections/{collectionId}/items"].is_object());
     assert!(document["paths"]["/collections/{collectionId}/items/{featureId}"].is_object());
+    assert!(
+        document["paths"]["/collections/{collectionId}/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}"]
+            .is_object()
+    );
+    assert!(document["paths"]["/tileMatrixSets"].is_object());
+    assert!(document["paths"]["/tileMatrixSets/{tileMatrixSetId}"].is_object());
     assert!(document["components"]["parameters"]["BboxCrs"].is_object());
     assert_eq!(
         document["components"]["parameters"]["Crs"]["schema"]["enum"]

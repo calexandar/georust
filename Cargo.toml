@@ -10,7 +10,13 @@ publish = false
 name = "app"
 
 [workspace]
-members = ["crates/georust-formats", "crates/georust-geometry", "crates/georust-postgis", "crates/georust-render"]
+members = [
+    "crates/georust-formats",
+    "crates/georust-geometry",
+    "crates/georust-postgis",
+    "crates/georust-render",
+    "crates/georust-tiles",
+]
 resolver = "3"
 
 [workspace.package]
@@ -42,6 +48,7 @@ georust-formats = { path = "crates/georust-formats" }
 georust-geometry = { path = "crates/georust-geometry" }
 georust-postgis = { path = "crates/georust-postgis" }
 georust-render = { path = "crates/georust-render" }
+georust-tiles = { path = "crates/georust-tiles" }
 geo-types = { workspace = true }
 laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"

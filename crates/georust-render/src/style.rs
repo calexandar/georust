@@ -1,4 +1,7 @@
+use std::cmp::Ordering;
+
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// The canonical style definition shared by the registry, editor, SLD
 /// conversion, and renderer. Unknown properties are rejected while parsing so
@@ -180,6 +183,87 @@ pub fn builtin_style() -> StyleDefinition {
                 },
             ],
         }],
+    }
+}
+
+impl StyleRule {
+    /// Whether this rule applies at the given scale denominator and feature
+    /// attributes. Shared by raster rendering and vector tile feature
+    /// selection so both representations apply the same rules.
+    pub fn applies(&self, scale_denominator: f64, attributes: &Map<String, Value>) -> bool {
+        if let Some(min) = self.min_scale
+            && scale_denominator < min
+        {
+            return false;
+        }
+
+        if let Some(max) = self.max_scale
+            && scale_denominator > max
+        {
+            return false;
+        }
+
+        self.filters.iter().all(|filter| filter_matches(filter, attributes))
+    }
+}
+
+impl StyleDefinition {
+    /// Whether any rule in this style draws a feature with the given
+    /// attributes at the scale denominator.
+    pub fn matches_feature(&self, scale_denominator: f64, attributes: &Map<String, Value>) -> bool {
+        self.rules
+            .iter()
+            .any(|rule| rule.applies(scale_denominator, attributes))
+    }
+}
+
+fn filter_matches(filter: &AttributeFilter, attributes: &Map<String, Value>) -> bool {
+    let Some(attribute) = attributes.get(&filter.property) else {
+        return false;
+    };
+
+    match filter.value {
+        FilterValue::Bool(expected) => match attribute.as_bool() {
+            Some(actual) => compare_ordering(compare_bool(actual, expected), filter.operator),
+            None => false,
+        },
+        FilterValue::Number(expected) => match attribute.as_f64() {
+            Some(actual) => compare_ordering(compare_f64(actual, expected), filter.operator),
+            None => false,
+        },
+        FilterValue::String(ref expected) => match attribute.as_str() {
+            Some(actual) => compare_ordering(Some(actual.cmp(expected.as_str())), filter.operator),
+            None => false,
+        },
+    }
+}
+
+fn compare_bool(actual: bool, expected: bool) -> Option<Ordering> {
+    if actual == expected {
+        Some(Ordering::Equal)
+    } else {
+        // Booleans only support equality; inequality is expressed by ordering
+        // them false < true so `ne` still works.
+        Some(actual.cmp(&expected))
+    }
+}
+
+fn compare_f64(actual: f64, expected: f64) -> Option<Ordering> {
+    actual.partial_cmp(&expected)
+}
+
+fn compare_ordering(ordering: Option<Ordering>, operator: FilterOperator) -> bool {
+    let Some(ordering) = ordering else {
+        return false;
+    };
+
+    match operator {
+        FilterOperator::Eq => ordering == Ordering::Equal,
+        FilterOperator::Ne => ordering != Ordering::Equal,
+        FilterOperator::Lt => ordering == Ordering::Less,
+        FilterOperator::Lte => ordering != Ordering::Greater,
+        FilterOperator::Gt => ordering == Ordering::Greater,
+        FilterOperator::Gte => ordering != Ordering::Less,
     }
 }
 

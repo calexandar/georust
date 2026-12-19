@@ -7,6 +7,7 @@ pub mod layers;
 pub mod me;
 pub mod organizations;
 pub mod styles;
+pub mod tile_seeds;
 pub mod tokens;
 pub mod workspaces;
 

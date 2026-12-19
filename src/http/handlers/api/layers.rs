@@ -139,6 +139,7 @@ pub async fn destroy(
     )
     .await?;
 
+    crate::domain::tiles::invalidate_layer(layer.id).await?;
     layer.delete().await?;
 
     Ok(NoContent)

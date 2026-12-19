@@ -125,5 +125,19 @@ pub fn routes(route: &mut Router) {
                 "/organizations/{organization}/imports/{import}/cancellations",
                 api::imports::cancel,
             );
+
+            route.get("/organizations/{organization}/tile-seeds", api::tile_seeds::index);
+            route.get(
+                "/organizations/{organization}/tile-seeds/{tile_seed}",
+                api::tile_seeds::show,
+            );
+            route.post(
+                "/organizations/{organization}/tile-seeds/{tile_seed}/cancellations",
+                api::tile_seeds::cancel,
+            );
+            route.post(
+                "/organizations/{organization}/layers/{layer}/tile-seeds",
+                api::tile_seeds::store,
+            );
         });
 }

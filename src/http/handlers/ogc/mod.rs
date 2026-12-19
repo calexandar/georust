@@ -1,6 +1,7 @@
 pub mod collections;
 pub mod items;
 pub mod landing;
+pub mod tiles;
 
 use georust_geometry::{Crs, Transformer, validate};
 use georust_postgis::{CRS84_SRID, FeatureRecord, FeatureSource};

@@ -129,6 +129,8 @@ pub async fn update(
         })
         .await?;
 
+        super::tiles::invalidate_layer(layer.id).await?;
+
         audit::record(
             actor_user_id,
             Some(layer.organization_id),
@@ -158,6 +160,8 @@ pub async fn publish(actor_user_id: u64, layer: &mut Layer) -> laravel::Result<(
     })
     .await?;
 
+    super::tiles::invalidate_layer(layer.id).await?;
+
     audit::record(
         actor_user_id,
         Some(layer.organization_id),
@@ -179,6 +183,8 @@ pub async fn unpublish(actor_user_id: u64, layer: &mut Layer) -> laravel::Result
     })
     .await?;
 
+    super::tiles::invalidate_layer(layer.id).await?;
+
     audit::record(
         actor_user_id,
         Some(layer.organization_id),
@@ -196,6 +202,8 @@ pub async fn set_enabled(actor_user_id: u64, layer: &mut Layer, enabled: bool) -
     }
 
     update!(layer { enabled: enabled }).await?;
+
+    super::tiles::invalidate_layer(layer.id).await?;
 
     audit::record(
         actor_user_id,

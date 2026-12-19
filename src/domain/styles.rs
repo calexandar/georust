@@ -98,6 +98,8 @@ pub async fn update(actor_user_id: u64, style: &mut Style, draft: StyleDraft) ->
             rename_layer_defaults(style.organization_id, &previous_name, &name).await?;
         }
 
+        super::tiles::invalidate_style_record(style).await?;
+
         audit::record(
             actor_user_id,
             Some(style.organization_id),
@@ -119,6 +121,7 @@ pub async fn update(actor_user_id: u64, style: &mut Style, draft: StyleDraft) ->
 pub async fn delete(actor_user_id: u64, style: &Style) -> laravel::Result<()> {
     db::transaction(async |_| {
         clear_layer_defaults(style.organization_id, &style.name).await?;
+        super::tiles::invalidate_style_record(style).await?;
 
         audit::record(
             actor_user_id,
@@ -199,6 +202,7 @@ pub async fn set_layer_styles(
 
     layer.styles().sync(&ids).await?;
     layer_domain::set_default_style(actor_user_id, layer, dataset, default_style).await?;
+    super::tiles::invalidate_layer(layer.id).await?;
 
     audit::record(
         actor_user_id,
@@ -216,30 +220,55 @@ pub async fn set_layer_styles(
     Ok(())
 }
 
+/// A resolved style together with the stable cache identity it maps to.
+#[derive(Clone, Debug)]
+pub struct ResolvedStyle {
+    pub style_key: String,
+    pub style_version: Option<i32>,
+    pub definition: StyleDefinition,
+}
+
+/// Resolve a WMS or tile style name against a layer's associated styles.
+/// `default` (or an empty name) selects the layer's configured default,
+/// falling back to the built-in style for layers created before the style
+/// registry existed.
+pub fn resolve_style_identity(styles: &[Style], default_style: Option<&str>, requested: &str) -> Option<ResolvedStyle> {
+    let requested = requested.trim();
+
+    let style = if requested.is_empty() || requested.eq_ignore_ascii_case("default") {
+        let Some(default_name) = default_style else {
+            return Some(builtin_resolved_style());
+        };
+
+        let Some(style) = styles.iter().find(|style| style.name == default_name) else {
+            return Some(builtin_resolved_style());
+        };
+
+        style
+    } else {
+        styles.iter().find(|style| style.name == requested)?
+    };
+
+    Some(ResolvedStyle {
+        style_key: style.public_id.to_string(),
+        style_version: Some(style.version),
+        definition: style.definition.0.clone(),
+    })
+}
+
+fn builtin_resolved_style() -> ResolvedStyle {
+    ResolvedStyle {
+        style_key: "builtin".to_owned(),
+        style_version: None,
+        definition: georust_render::builtin_style(),
+    }
+}
+
 /// Resolve a WMS style name against a layer's associated styles. `default`
 /// (or an empty name) selects the layer's configured default, falling back to
 /// the built-in style for layers created before the style registry existed.
 pub fn resolve_style(styles: &[Style], default_style: Option<&str>, requested: &str) -> Option<StyleDefinition> {
-    let requested = requested.trim();
-
-    if requested.is_empty() || requested.eq_ignore_ascii_case("default") {
-        let Some(default_name) = default_style else {
-            return Some(georust_render::builtin_style());
-        };
-
-        return Some(
-            styles
-                .iter()
-                .find(|style| style.name == default_name)
-                .map(|style| style.definition.0.clone())
-                .unwrap_or_else(georust_render::builtin_style),
-        );
-    }
-
-    styles
-        .iter()
-        .find(|style| style.name == requested)
-        .map(|style| style.definition.0.clone())
+    resolve_style_identity(styles, default_style, requested).map(|style| style.definition)
 }
 
 pub fn build_definition(draft: StyleDraft) -> laravel::Result<(String, String, Option<String>, StyleDefinition)> {

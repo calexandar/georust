@@ -1,0 +1,16 @@
+[package]
+name = "georust-tiles"
+description = "Tile matrix sets and Mapbox Vector Tile encoding for GeoRust."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+geo-types.workspace = true
+georust-geometry = { path = "../georust-geometry" }
+serde_json.workspace = true
+
+[lints]
+workspace = true
