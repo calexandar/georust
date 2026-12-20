@@ -50,7 +50,7 @@ georust-postgis = { path = "crates/georust-postgis" }
 georust-render = { path = "crates/georust-render" }
 georust-tiles = { path = "crates/georust-tiles" }
 geo-types = { workspace = true }
-laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.4", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

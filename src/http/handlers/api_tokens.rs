@@ -45,7 +45,7 @@ pub struct StoreToken {
         bail,
         min_items(1),
         max_items(17),
-        each(one_of(
+        each(one_of([
             "organizations:read",
             "workspaces:read",
             "workspaces:write",
@@ -63,7 +63,7 @@ pub struct StoreToken {
             "tokens:read",
             "tokens:write",
             "audit:read"
-        ))
+        ]))
     )]
     pub scopes: Vec<String>,
     #[validate(min_value(1), max_value(365))]
