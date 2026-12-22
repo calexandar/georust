@@ -107,6 +107,15 @@ export default function Show({
                                         {dataset.raster.height.toLocaleString()}
                                     </Detail>
                                     <Detail label="Bands">{dataset.raster.bands.length}</Detail>
+                                    <Detail label="Driver">
+                                        {dataset.raster.driver || '-'}
+                                        {dataset.raster.cloud_optimized ? ' (COG)' : ''}
+                                    </Detail>
+                                    <Detail label="Geotransform">
+                                        {dataset.raster.geo_transform
+                                            ? dataset.raster.geo_transform.map((value) => value.toFixed(4)).join(', ')
+                                            : '-'}
+                                    </Detail>
                                 </>
                             )}
                         </dl>

@@ -30,7 +30,10 @@ registry, style versioning and previews, layer style associations, and SLD
 import/export, while the renderer evaluates the canonical style definition.
 Since Phase 8 it also serves OGC API - Tiles endpoints and caches generated
 Mapbox Vector Tiles in PostgreSQL, with optional bounded seeding jobs; tile
-matrix math and MVT encoding live in `georust-tiles`.
+matrix math and MVT encoding live in `georust-tiles`. Since Phase 9 it
+publishes raster layers through WMS and a scoped WCS 2.0.1 interface at `/wcs`,
+orchestrating bounded windowed `gdal_translate` reads while raster window math,
+NoData handling, color maps, and RGBA composition live in `georust-raster`.
 
 ## Data plane
 
@@ -44,12 +47,14 @@ boundaries rather than a large speculative workspace:
 | `crates/georust-geometry` | Geometry and CRS operations | Validate geometry and transform coordinates with a pure-Rust PROJ implementation |
 | `crates/georust-render` | Map rasterization and symbolization | Draw points, lines, and polygons to PNG with a pure-Rust rasterizer |
 | `crates/georust-tiles` | Tile matrix sets and vector tiles | Deterministic tile coordinates, bounds, scale, and Mapbox Vector Tile encoding |
+| `crates/georust-raster` | Raster window math and rendering | Bounded window planning, resampling, color maps, NoData handling, RGBA composition, and PNG encoding |
 
 These crates are framework-independent. The OGC API - Features, OGC API - Tiles,
-and WMS services are currently mounted in the control plane and depend on
-`georust-postgis`, `georust-geometry`, `georust-render`, and `georust-tiles`
-directly. A separate deployable server (`apps/geospatial-server`) can take over
-that role when the data plane needs an independent deployment.
+WMS, and WCS services are currently mounted in the control plane and depend on
+`georust-postgis`, `georust-geometry`, `georust-render`, `georust-tiles`, and
+`georust-raster` directly. A separate deployable server
+(`apps/geospatial-server`) can take over that role when the data plane needs an
+independent deployment.
 
 ## Workspace layout
 
@@ -62,6 +67,7 @@ georust/
 │   ├── georust-formats/
 │   ├── georust-geometry/
 │   ├── georust-postgis/
+│   ├── georust-raster/
 │   ├── georust-render/
 │   └── georust-tiles/
 ├── database/                  # Control-plane migrations and seeders
@@ -73,7 +79,7 @@ georust/
 └── tests/                     # Control-plane HTTP feature tests
 ```
 
-Production crates for WFS and raster access are added only when those
+Production crates for WFS and later capabilities are added only when those
 capabilities begin, not as empty placeholders.
 
 ## Communication and deployment
@@ -221,6 +227,35 @@ coordination requirement exists.
   10,000 tiles), record progress, check for cancellation between tiles, and are
   managed through the API with `tiles:read` and `tiles:write` scopes.
 
+## Phase 9 state
+
+- `georust-raster` provides north-up raster layout validation, bounded window
+  and scale planning, nearest/bilinear/cubic resampling names, grayscale,
+  viridis, and terrain color maps, NoData transparency, bounded RGBA
+  composition, and PNG encoding.
+- Raster dataset metadata includes driver, Cloud Optimized GeoTIFF flag, and
+  geotransform alongside dimensions, bands, data types, NoData, CRS, and
+  extent. GeoTIFF files are supported; rotated, sheared, or unsupported-CRS
+  rasters are rejected.
+- Raster datasets can be published as layers. Raster layers are resolved
+  separately from vector layers, so OGC API - Features, vector tiles, seeding,
+  and style previews remain vector/PostGIS-only; raster imports into PostGIS
+  remain rejected.
+- WMS renders published raster layers with the built-in color maps and the
+  layer's default color map, supports mixed vector/raster `GetMap` compositing
+  in layer order, advertises raster layers as non-queryable, and returns
+  `LayerNotQueryable` for raster `GetFeatureInfo`.
+- `/wcs` serves WCS 2.0.1 `GetCapabilities`, `DescribeCoverage`, and
+  `GetCoverage` for single-part north-up coverages in their native CRS.
+  GeoTIFF output preserves CRS and geotransform for subsets, scale sizes,
+  resampling, and band subsets; PNG output supports a single band with color map
+  and optional color range. Requests are bounded to 2048 pixels per side,
+  4,194,304 pixels, 64 MiB GeoTIFF output, 64 bands, and 20 seconds, with
+  temporary workspaces cleaned up and child processes killed on timeout or
+  cancellation. Request errors return OWS `ExceptionReport` documents.
+- The landing page, conformance declaration, and OpenAPI document advertise the
+  WMS and WCS endpoints and WCS core conformance.
+
 See [`docs/architecture/technical-spikes.md`](technical-spikes.md) for results,
 version and license review, and unresolved decisions,
 [`docs/adr/0004-datastore-discovery-and-imports.md`](../adr/0004-datastore-discovery-and-imports.md)
@@ -236,4 +271,6 @@ for the Phase 6 decisions, and
 [`docs/adr/0009-styles-and-cartography.md`](../adr/0009-styles-and-cartography.md)
 for the Phase 7 decisions, and
 [`docs/adr/0010-tiles-and-caching.md`](../adr/0010-tiles-and-caching.md)
-for the Phase 8 decisions.
+for the Phase 8 decisions, and
+[`docs/adr/0011-raster-and-wcs.md`](../adr/0011-raster-and-wcs.md)
+for the Phase 9 decisions.

@@ -53,7 +53,7 @@ export default function Index({
         <AppLayout title={`${organization.name} layers`}>
             <PageHeader
                 title="Layers"
-                description={`Published views of datasets in ${organization.name}.`}
+                description={`Published views of vector and raster datasets in ${organization.name}.`}
                 actions={
                     <Link href={`/organizations/${organization.id}`} className={buttonSecondary}>
                         Back to organization
@@ -72,9 +72,7 @@ export default function Index({
                         <div className="p-5">
                             <EmptyState>
                                 No layers yet.
-                                {can_manage
-                                    ? ' Create one from a vector dataset.'
-                                    : ' An administrator can create one.'}
+                                {can_manage ? ' Create one from a dataset.' : ' An administrator can create one.'}
                             </EmptyState>
                         </div>
                     ) : (
@@ -171,7 +169,7 @@ function CreateLayerForm({ organization, datasets }: { organization: Organizatio
 
             {datasets.length === 0 ? (
                 <div className="p-5">
-                    <EmptyState>Add a datastore and discover a vector dataset first.</EmptyState>
+                    <EmptyState>Add a datastore and discover a dataset first.</EmptyState>
                 </div>
             ) : (
                 <form onSubmit={submit} className="space-y-4 p-5">
@@ -187,7 +185,7 @@ function CreateLayerForm({ organization, datasets }: { organization: Organizatio
                         >
                             {datasets.map((dataset) => (
                                 <option key={dataset.id} value={dataset.id}>
-                                    {dataset.name}
+                                    {dataset.name} ({dataset.kind})
                                 </option>
                             ))}
                         </select>

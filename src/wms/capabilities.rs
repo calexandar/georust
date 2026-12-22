@@ -1,11 +1,12 @@
 use std::fmt::Write;
 
 use georust_geometry::{BoundingBox, Crs, Transformer};
+use georust_raster::ColorMap;
 
-use crate::http::handlers::ogc::PublishedCollection;
+use crate::http::handlers::ogc::{PublishedCollection, PublishedRaster};
 
 /// Build the WMS 1.3.0 capabilities document for the current public layers.
-pub fn capabilities_xml(collections: &[PublishedCollection]) -> String {
+pub fn capabilities_xml(collections: &[PublishedCollection], rasters: &[PublishedRaster]) -> String {
     let mut xml = String::with_capacity(4096);
 
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -48,8 +49,32 @@ pub fn capabilities_xml(collections: &[PublishedCollection]) -> String {
         let _ = writeln!(xml, "      <CRS>{}</CRS>", crs.wms_name());
     }
 
-    for collection in collections {
-        write_layer(&mut xml, collection);
+    enum PublishedLayer<'a> {
+        Vector(&'a PublishedCollection),
+        Raster(&'a PublishedRaster),
+    }
+
+    impl PublishedLayer<'_> {
+        fn name(&self) -> &str {
+            match self {
+                Self::Vector(collection) => &collection.layer.name,
+                Self::Raster(raster) => &raster.layer.name,
+            }
+        }
+    }
+
+    let mut layers: Vec<PublishedLayer<'_>> = collections
+        .iter()
+        .map(PublishedLayer::Vector)
+        .chain(rasters.iter().map(PublishedLayer::Raster))
+        .collect();
+    layers.sort_by(|left, right| left.name().cmp(right.name()));
+
+    for published in layers {
+        match published {
+            PublishedLayer::Vector(collection) => write_layer(&mut xml, collection),
+            PublishedLayer::Raster(raster) => write_raster_layer(&mut xml, raster),
+        }
     }
 
     xml.push_str("    </Layer>\n");
@@ -93,6 +118,40 @@ fn write_layer(xml: &mut String, collection: &PublishedCollection) {
             let _ = writeln!(xml, "          <Abstract>{}</Abstract>", escape(description));
         }
 
+        xml.push_str("        </Style>\n");
+    }
+
+    xml.push_str("      </Layer>\n");
+}
+
+fn write_raster_layer(xml: &mut String, raster: &PublishedRaster) {
+    let layer = &raster.layer;
+
+    let _ = writeln!(xml, "      <Layer queryable=\"0\">");
+    let _ = writeln!(xml, "        <Name>{}</Name>", escape(&layer.public_id.to_string()));
+    let _ = writeln!(xml, "        <Title>{}</Title>", escape(&layer.title));
+
+    if let Some(abstract_text) = &layer.abstract_text {
+        let _ = writeln!(xml, "        <Abstract>{}</Abstract>", escape(abstract_text));
+    }
+
+    for crs in Crs::SUPPORTED {
+        let _ = writeln!(xml, "        <CRS>{}</CRS>", crs.wms_name());
+    }
+
+    if let Some(extent) = raster.extent_in(Crs::Crs84) {
+        write_extent(xml, extent);
+    }
+
+    xml.push_str("        <Style>\n");
+    xml.push_str("          <Name>default</Name>\n");
+    xml.push_str("          <Title>Default</Title>\n");
+    xml.push_str("        </Style>\n");
+
+    for color_map in ColorMap::ALL {
+        let _ = writeln!(xml, "        <Style>");
+        let _ = writeln!(xml, "          <Name>{}</Name>", color_map.name());
+        let _ = writeln!(xml, "          <Title>{}</Title>", color_map.name());
         xml.push_str("        </Style>\n");
     }
 

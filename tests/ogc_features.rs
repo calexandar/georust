@@ -261,7 +261,8 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
             "conformsTo.4",
             "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/core",
         )
-        .assert_json_count_at("conformsTo", 5);
+        .assert_json_path("conformsTo.5", "http://www.opengis.net/spec/WCS/2.0/conf/core")
+        .assert_json_count_at("conformsTo", 6);
 
     let api = app.get("/api").await;
     api.assert_ok()
@@ -277,6 +278,8 @@ async fn serves_the_landing_page_conformance_and_api_definition(app: Application
     );
     assert!(document["paths"]["/tileMatrixSets"].is_object());
     assert!(document["paths"]["/tileMatrixSets/{tileMatrixSetId}"].is_object());
+    assert!(document["paths"]["/wms"].is_object());
+    assert!(document["paths"]["/wcs"].is_object());
     assert!(document["components"]["parameters"]["BboxCrs"].is_object());
     assert_eq!(
         document["components"]["parameters"]["Crs"]["schema"]["enum"]

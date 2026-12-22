@@ -1,7 +1,9 @@
 #![allow(dead_code)]
 
 use app::domain::{styles as style_domain, tokens};
-use app::geospatial::{DatasetAttribute, DatasetKind, DatasetSource, FileFormat, PostgisCredentials, RasterInfo};
+use app::geospatial::{
+    DatasetAttribute, DatasetKind, DatasetSource, FileFormat, PostgisCredentials, RasterBandInfo, RasterInfo,
+};
 use app::models::{
     ApiToken, Dataset, Datastore, DatastoreKind, Import, ImportStatus, Organization, OrganizationMember, Role, Style,
     User, Workspace,
@@ -170,10 +172,74 @@ pub async fn make_raster_dataset(datastore: &Datastore, name: &str) -> laravel::
         raster: Some(db::Json(RasterInfo {
             width: 512,
             height: 256,
-            bands: Vec::new(),
+            bands: vec![RasterBandInfo {
+                index: 1,
+                data_type: "Byte".to_owned(),
+                nodata: Some(255.0),
+            }],
+            driver: "GTiff".to_owned(),
+            cloud_optimized: false,
+            geo_transform: Some([-123.0, 1.0 / 512.0, 0.0, 46.0, 0.0, -1.0 / 256.0]),
         })),
     })
     .await
+}
+
+/// Copy the 4x3 EPSG:4326 elevation fixture into private storage and store
+/// matching raster metadata. Returns the copied absolute path for cleanup.
+pub async fn make_elevation_dataset(
+    organization: &Organization,
+    datastore_name: &str,
+) -> laravel::Result<(Datastore, Dataset, std::path::PathBuf)> {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("crates/georust-formats/tests/fixtures/elevation.tif");
+    let storage = laravel::config().app.storage_path("app/private");
+    std::fs::create_dir_all(storage.join("datastores"))?;
+    let relative = format!("datastores/elevation-{}.tif", laravel::str::uuid7());
+    let absolute = storage.join(&relative);
+    std::fs::copy(fixture, &absolute)?;
+
+    let datastore = make_file_datastore(
+        organization,
+        datastore_name,
+        "elevation.tif",
+        FileFormat::GeoTiff,
+        &relative,
+    )
+    .await?;
+    let dataset = create!(Dataset {
+        datastore_id: datastore.id,
+        name: "elevation",
+        kind: DatasetKind::Raster,
+        source: db::Json(DatasetSource::File { layer: None }),
+        srid: Some(4326),
+        extent: Some(db::Json([-180.0, -90.0, 180.0, 90.0])),
+        raster: Some(db::Json(RasterInfo {
+            width: 4,
+            height: 3,
+            bands: vec![RasterBandInfo {
+                index: 1,
+                data_type: "Byte".to_owned(),
+                nodata: Some(255.0),
+            }],
+            driver: "GTiff".to_owned(),
+            cloud_optimized: false,
+            geo_transform: Some([-180.0, 90.0, 0.0, 90.0, 0.0, -60.0]),
+        })),
+    })
+    .await?;
+
+    Ok((datastore, dataset, absolute))
+}
+
+/// Whether a GDAL command-line tool can be started in this environment.
+pub fn gdal_tool_available(tool: &str) -> bool {
+    std::process::Command::new(georust_formats::tool_path(tool))
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 pub async fn make_pending_import(dataset: &Dataset, target: &Datastore) -> laravel::Result<Import> {

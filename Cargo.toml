@@ -14,6 +14,7 @@ members = [
     "crates/georust-formats",
     "crates/georust-geometry",
     "crates/georust-postgis",
+    "crates/georust-raster",
     "crates/georust-render",
     "crates/georust-tiles",
 ]
@@ -47,6 +48,7 @@ unsafe_code = "forbid"
 georust-formats = { path = "crates/georust-formats" }
 georust-geometry = { path = "crates/georust-geometry" }
 georust-postgis = { path = "crates/georust-postgis" }
+georust-raster = { path = "crates/georust-raster" }
 georust-render = { path = "crates/georust-render" }
 georust-tiles = { path = "crates/georust-tiles" }
 geo-types = { workspace = true }

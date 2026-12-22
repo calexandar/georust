@@ -3,16 +3,20 @@ pub mod items;
 pub mod landing;
 pub mod tiles;
 
+use std::path::PathBuf;
+
 use georust_geometry::{Crs, Transformer, validate};
 use georust_postgis::{CRS84_SRID, FeatureRecord, FeatureSource};
+use georust_raster::{RasterLayout, Resampling};
 use laravel::http::Json;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::domain::datasets as dataset_domain;
 use crate::domain::layers as layer_domain;
 use crate::domain::styles as style_domain;
-use crate::geospatial::{DatasetKind, DatasetSource, PostgisCredentials};
-use crate::models::{Dataset, Datastore, Layer, Style};
+use crate::geospatial::{DatasetKind, DatasetSource, PostgisCredentials, RasterInfo};
+use crate::models::{Dataset, Datastore, DatastoreKind, Layer, Style};
 use crate::ogc::CollectionMetadata;
 
 /// A published layer together with the source details the data plane needs
@@ -57,6 +61,85 @@ impl PublishedCollection {
     }
 }
 
+/// A published raster layer together with the bounded grid metadata and the
+/// file path the raster data plane reads.
+pub struct PublishedRaster {
+    pub layer: Layer,
+    pub dataset: Dataset,
+    pub path: PathBuf,
+    pub raster: RasterInfo,
+    pub layout: RasterLayout,
+    pub crs: Crs,
+}
+
+impl PublishedRaster {
+    /// The native raster extent derived from the geotransform.
+    pub fn grid_extent(&self) -> Option<[f64; 4]> {
+        self.layout.extent().ok()
+    }
+
+    /// The layer's advertised extent, falling back to the grid extent. The
+    /// bounds are in the raster's native CRS x/y order.
+    pub fn display_extent(&self) -> Option<[f64; 4]> {
+        self.layer
+            .bounds
+            .as_ref()
+            .map(|bounds| bounds.0)
+            .or_else(|| self.grid_extent())
+    }
+
+    /// Express the raster extent in another supported CRS, e.g. CRS84 for
+    /// capabilities documents.
+    pub fn extent_in(&self, target: Crs) -> Option<[f64; 4]> {
+        let extent = self.grid_extent()?;
+
+        if self.crs.srid() == target.srid() {
+            return Some(extent);
+        }
+
+        let bbox = georust_geometry::BoundingBox::new(extent[0], extent[1], extent[2], extent[3]).ok()?;
+        let transformed = Transformer::new(self.crs, target)
+            .ok()?
+            .transform_bounding_box(&bbox)
+            .ok()?;
+        Some([
+            transformed.min_x,
+            transformed.min_y,
+            transformed.max_x,
+            transformed.max_y,
+        ])
+    }
+
+    pub fn default_band(&self) -> Option<u32> {
+        self.raster.bands.first().map(|band| band.index)
+    }
+
+    pub fn band_nodata(&self, band: u32) -> Option<f64> {
+        self.raster
+            .bands
+            .iter()
+            .find(|candidate| candidate.index == band)
+            .and_then(|candidate| candidate.nodata)
+    }
+
+    /// Nearest-neighbor resampling preserves categorical integer bands;
+    /// continuous floating-point bands default to bilinear.
+    pub fn default_resampling(&self, band: u32) -> Resampling {
+        let floating = self
+            .raster
+            .bands
+            .iter()
+            .find(|candidate| candidate.index == band)
+            .is_some_and(|candidate| candidate.data_type.to_ascii_lowercase().contains("float"));
+
+        if floating {
+            Resampling::Bilinear
+        } else {
+            Resampling::Nearest
+        }
+    }
+}
+
 pub async fn published_collections() -> laravel::Result<Vec<PublishedCollection>> {
     let layers = layer_domain::public_layers().await?;
     let mut collections = Vec::with_capacity(layers.len());
@@ -76,6 +159,90 @@ pub async fn published_collection(public_id: laravel::str::Uuid) -> laravel::Res
     };
 
     resolve(layer).await
+}
+
+pub async fn published_rasters() -> laravel::Result<Vec<PublishedRaster>> {
+    let layers = layer_domain::public_layers().await?;
+    let mut rasters = Vec::with_capacity(layers.len());
+
+    for layer in layers {
+        if let Some(raster) = resolve_raster(layer).await? {
+            rasters.push(raster);
+        }
+    }
+
+    Ok(rasters)
+}
+
+pub async fn published_raster(public_id: laravel::str::Uuid) -> laravel::Result<Option<PublishedRaster>> {
+    let Some(layer) = layer_domain::public_by_public_id(public_id).await? else {
+        return Ok(None);
+    };
+
+    resolve_raster(layer).await
+}
+
+async fn resolve_raster(layer: Layer) -> laravel::Result<Option<PublishedRaster>> {
+    let Some(dataset) = Dataset::find(layer.dataset_id).await? else {
+        return Ok(None);
+    };
+
+    if dataset.kind != DatasetKind::Raster {
+        return Ok(None);
+    }
+
+    if !matches!(dataset.source.0, DatasetSource::File { .. }) {
+        return Ok(None);
+    }
+
+    let Some(raster) = dataset.raster.as_ref().map(|raster| raster.0.clone()) else {
+        return Ok(None);
+    };
+
+    if raster.bands.is_empty() {
+        return Ok(None);
+    }
+
+    let Some(geo_transform) = raster.geo_transform else {
+        return Ok(None);
+    };
+
+    let layout = RasterLayout::new(raster.width, raster.height, geo_transform);
+
+    if layout.validate_north_up().is_err() {
+        return Ok(None);
+    }
+
+    let Some(srid) = dataset.srid.or(layer.native_srid) else {
+        return Ok(None);
+    };
+
+    let Ok(crs) = Crs::parse(&format!("EPSG:{srid}")) else {
+        return Ok(None);
+    };
+
+    let Some(datastore) = Datastore::find(dataset.datastore_id).await? else {
+        return Ok(None);
+    };
+
+    if datastore.kind != DatastoreKind::File {
+        return Ok(None);
+    }
+
+    let Some(file_path) = datastore.file_path.as_deref() else {
+        return Ok(None);
+    };
+
+    let path = dataset_domain::absolute_file_path(file_path);
+
+    Ok(Some(PublishedRaster {
+        layer,
+        dataset,
+        path,
+        raster,
+        layout,
+        crs,
+    }))
 }
 
 async fn resolve(layer: Layer) -> laravel::Result<Option<PublishedCollection>> {

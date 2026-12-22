@@ -178,6 +178,55 @@ async fn setup(ddl: &str, attributes: &[(&str, &str, bool)], inserts: &[&str]) -
     }))
 }
 
+struct RasterFixture {
+    dataset: Dataset,
+    layer: Layer,
+    admin: User,
+    path: std::path::PathBuf,
+}
+
+impl RasterFixture {
+    async fn cleanup(self) {
+        let _ = std::fs::remove_file(self.path);
+    }
+}
+
+async fn setup_raster() -> laravel::Result<Option<RasterFixture>> {
+    if !support::gdal_tool_available("gdal_translate") {
+        eprintln!("skipping: GDAL gdal_translate is not available");
+        return Ok(None);
+    }
+
+    let unique = laravel::str::uuid7();
+    let admin = support::make_user("WMS Raster Admin", &format!("wms-raster-{unique}@example.com")).await?;
+    let organization = support::make_organization("WMS raster", &format!("wms-raster-{unique}")).await?;
+    support::add_member(&organization, &admin, Role::Admin).await?;
+
+    let (_, dataset, path) = support::make_elevation_dataset(&organization, "Elevation raster").await?;
+
+    let mut layer = layer_domain::create(
+        admin.id,
+        organization.id,
+        &dataset,
+        layer_domain::LayerDraft {
+            name: "elevation".to_owned(),
+            title: "Elevation".to_owned(),
+            default_limit: 50,
+            max_limit: 500,
+            ..Default::default()
+        },
+    )
+    .await?;
+    layer_domain::publish(admin.id, &mut layer).await?;
+
+    Ok(Some(RasterFixture {
+        dataset,
+        layer,
+        admin,
+        path,
+    }))
+}
+
 fn assert_png(response: &TestResponse) {
     response.assert_ok().assert_header_contains("content-type", "image/png");
 
@@ -507,6 +556,139 @@ async fn rejects_invalid_wms_parameters(app: Application) -> laravel::Result<()>
             response.text()
         );
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn serves_capabilities_for_published_raster_layers(app: Application) -> laravel::Result<()> {
+    let Some(mut fixture) = setup_raster().await? else {
+        return Ok(());
+    };
+    let raster_id = fixture.layer.public_id.to_string();
+
+    let response = app.get("/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0").await;
+    response.assert_ok().assert_header_contains("content-type", "text/xml");
+    let xml = response.text();
+
+    assert!(xml.contains("<Layer queryable=\"0\">"));
+    assert!(xml.contains(&format!("<Name>{raster_id}</Name>")));
+    assert!(xml.contains("<Title>Elevation</Title>"));
+    assert!(xml.contains("<westBoundLongitude>-180</westBoundLongitude>"));
+    assert!(xml.contains("<eastBoundLongitude>180</eastBoundLongitude>"));
+    assert!(xml.contains("<southBoundLatitude>-90</southBoundLatitude>"));
+    assert!(xml.contains("<northBoundLatitude>90</northBoundLatitude>"));
+    assert!(xml.contains("<Name>default</Name>"));
+    assert!(xml.contains("<Name>grayscale</Name>"));
+    assert!(xml.contains("<Name>viridis</Name>"));
+    assert!(xml.contains("<Name>terrain</Name>"));
+
+    layer_domain::unpublish(fixture.admin.id, &mut fixture.layer).await?;
+    let xml = app.get("/wms?SERVICE=WMS&REQUEST=GetCapabilities").await.text();
+    assert!(!xml.contains(&raster_id));
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn renders_raster_layers_with_builtin_color_maps(app: Application) -> laravel::Result<()> {
+    let Some(mut fixture) = setup_raster().await? else {
+        return Ok(());
+    };
+    let raster_id = fixture.layer.public_id.to_string();
+    let bbox = "-180,-90,180,90";
+
+    let default_map = app.get(map_url_with_style(&raster_id, "default", "CRS:84", bbox)).await;
+    assert_png(&default_map);
+    let grayscale = app
+        .get(map_url_with_style(&raster_id, "grayscale", "CRS:84", bbox))
+        .await;
+    assert_png(&grayscale);
+    assert_eq!(
+        default_map.bytes(),
+        grayscale.bytes(),
+        "a raster layer defaults to the grayscale color map"
+    );
+
+    let viridis = app.get(map_url_with_style(&raster_id, "viridis", "CRS:84", bbox)).await;
+    assert_png(&viridis);
+    let terrain = app.get(map_url_with_style(&raster_id, "terrain", "CRS:84", bbox)).await;
+    assert_png(&terrain);
+    assert_ne!(grayscale.bytes(), viridis.bytes());
+    assert_ne!(viridis.bytes(), terrain.bytes());
+
+    layer_domain::set_default_style(
+        fixture.admin.id,
+        &mut fixture.layer,
+        &fixture.dataset,
+        Some("terrain".to_owned()),
+    )
+    .await?;
+    let configured_default = app.get(map_url_with_style(&raster_id, "default", "CRS:84", bbox)).await;
+    assert_png(&configured_default);
+    assert_eq!(
+        configured_default.bytes(),
+        terrain.bytes(),
+        "the default style should resolve to a built-in color map"
+    );
+
+    let unknown = app.get(map_url_with_style(&raster_id, "missing", "CRS:84", bbox)).await;
+    unknown
+        .assert_client_error()
+        .assert_header_contains("content-type", "text/xml");
+    assert!(unknown.text().contains("code=\"StyleNotDefined\""));
+
+    let feature_info = app
+        .get(format!(
+            "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS={raster_id}\
+             &QUERY_LAYERS={raster_id}&STYLES=default&CRS=CRS:84&BBOX={bbox}\
+             &WIDTH=10&HEIGHT=10&FORMAT=image/png&INFO_FORMAT=application/json&I=5&J=5"
+        ))
+        .await;
+    feature_info
+        .assert_client_error()
+        .assert_header_contains("content-type", "text/xml");
+    assert!(feature_info.text().contains("code=\"LayerNotQueryable\""));
+
+    fixture.cleanup().await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn composites_vector_and_raster_layers_in_map_order(app: Application) -> laravel::Result<()> {
+    let Some(vector) = setup(POINT_DDL, POINT_ATTRIBUTES, &[PARIS]).await? else {
+        return Ok(());
+    };
+    let Some(raster) = setup_raster().await? else {
+        vector.cleanup().await;
+        return Ok(());
+    };
+
+    let vector_id = vector.layer.public_id.to_string();
+    let raster_id = raster.layer.public_id.to_string();
+    let mixed = app
+        .get(format!(
+            "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={raster_id},{vector_id}\
+             &STYLES=viridis,default&CRS=CRS:84&BBOX=2,48,3,49&WIDTH=200&HEIGHT=200&FORMAT=image/png"
+        ))
+        .await;
+    assert_png(&mixed);
+    let vector_only = app
+        .get(map_url_with_style(&vector_id, "default", "CRS:84", "2,48,3,49"))
+        .await;
+    let raster_only = app
+        .get(map_url_with_style(&raster_id, "viridis", "CRS:84", "2,48,3,49"))
+        .await;
+    assert_png(&vector_only);
+    assert_png(&raster_only);
+    assert_ne!(mixed.bytes(), vector_only.bytes());
+    assert_ne!(mixed.bytes(), raster_only.bytes());
+
+    raster.cleanup().await;
+    vector.cleanup().await;
 
     Ok(())
 }

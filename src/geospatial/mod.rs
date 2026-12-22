@@ -2,6 +2,7 @@ pub mod credentials;
 pub mod error;
 pub mod files;
 pub mod postgis;
+pub mod raster;
 
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,14 @@ pub struct RasterInfo {
     pub width: u64,
     pub height: u64,
     pub bands: Vec<RasterBandInfo>,
+    #[serde(default)]
+    pub driver: String,
+    #[serde(default)]
+    pub cloud_optimized: bool,
+    /// GDAL-order affine transform: origin x/y, pixel width, row rotation,
+    /// column rotation, and pixel height.
+    #[serde(default)]
+    pub geo_transform: Option<[f64; 6]>,
 }
 
 /// Metadata discovered for one layer or raster without loading its features into memory.

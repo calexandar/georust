@@ -92,6 +92,20 @@ impl MapRenderer {
 
     /// Paint the layers in order and encode the result as PNG.
     pub fn render_layers(&self, layers: &[StyledLayer<'_>]) -> Result<Vec<u8>, RenderError> {
+        let pixmap = self.paint(layers)?;
+        pixmap
+            .encode_png()
+            .map_err(|error| RenderError::Encode(error.to_string()))
+    }
+
+    /// Paint the layers in order and return straight-alpha RGBA pixels in
+    /// row-major order, so raster and vector layers can be composited into one
+    /// map image.
+    pub fn render_layers_rgba(&self, layers: &[StyledLayer<'_>]) -> Result<Vec<u8>, RenderError> {
+        Ok(self.paint(layers)?.take_demultiplied())
+    }
+
+    fn paint(&self, layers: &[StyledLayer<'_>]) -> Result<Pixmap, RenderError> {
         let mut pixmap = Pixmap::new(self.width, self.height)
             .ok_or_else(|| RenderError::InvalidDimensions("the image could not be allocated".to_owned()))?;
         pixmap.fill(to_color(self.background));
@@ -102,9 +116,7 @@ impl MapRenderer {
             }
         }
 
-        pixmap
-            .encode_png()
-            .map_err(|error| RenderError::Encode(error.to_string()))
+        Ok(pixmap)
     }
 
     /// Convenience for tests and single-layer scenes without attributes.

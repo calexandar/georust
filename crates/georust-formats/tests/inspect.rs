@@ -83,6 +83,7 @@ fn reads_geotiff_metadata() {
     assert_eq!(dataset.epsg, Some(4326));
     assert!(dataset.wkt.is_some());
     assert_eq!(dataset.geo_transform, Some([-180.0, 90.0, 0.0, 90.0, 0.0, -60.0]));
+    assert!(!dataset.cloud_optimized);
 
     let band = dataset.bands.first().expect("the GeoTIFF should contain a band");
     assert_eq!(band.index, 1);

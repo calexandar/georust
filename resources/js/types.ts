@@ -117,6 +117,9 @@ export interface RasterInfo {
     width: number;
     height: number;
     bands: RasterBandInfo[];
+    driver: string;
+    cloud_optimized: boolean;
+    geo_transform: [number, number, number, number, number, number] | null;
 }
 
 export interface Dataset {

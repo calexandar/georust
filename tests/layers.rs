@@ -93,6 +93,70 @@ async fn administrators_create_a_versioned_layer_from_a_dataset(app: Application
 }
 
 #[laravel::test]
+async fn raster_datasets_can_be_published_as_layers(app: Application) -> laravel::Result<()> {
+    let admin = support::make_user("Admin", "layer-raster@example.com").await?;
+    let organization = support::make_organization("Alpha", "alpha-layers-raster").await?;
+    support::add_member(&organization, &admin, Role::Admin).await?;
+
+    let datastore = support::make_file_datastore(
+        &organization,
+        "Elevation raster",
+        "elevation.tif",
+        FileFormat::GeoTiff,
+        "datastores/elevation.tif",
+    )
+    .await?;
+    let dataset = support::make_raster_dataset(&datastore, "elevation").await?;
+
+    let path = format!("/organizations/{}/layers", organization.id);
+
+    app.post(&path)
+        .acting_as(&admin)
+        .from(&path)
+        .json(json!({
+            "dataset_id": dataset.id,
+            "name": "elevation",
+            "title": "Elevation",
+            "keywords": ["elevation", "raster"],
+        }))
+        .await
+        .assert_redirect_contains("/layers/");
+
+    let layer = Layer::query()
+        .filter(Layer::organization_id.eq(organization.id))
+        .first()
+        .await?
+        .expect("the raster layer should be stored");
+    assert_eq!(layer.dataset_id, dataset.id);
+    assert_eq!(layer.native_srid, Some(4326));
+    assert_eq!(layer.output_srids.0, vec![4326]);
+    assert!(layer.exposed_attributes.0.is_empty());
+    assert_eq!(
+        layer.bounds.as_ref().map(|bounds| bounds.0),
+        Some([-123.0, 45.0, -122.0, 46.0])
+    );
+
+    app.get(format!("/organizations/{}/layers", organization.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("layers/Index")
+        .has_count("datasets", 1)
+        .equals("datasets.0.kind", "raster");
+
+    app.get(format!("/organizations/{}/layers/{}", organization.id, layer.public_id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("layers/Show")
+        .equals("dataset.kind", "raster");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn layer_updates_append_a_version_and_reject_unknown_attributes(app: Application) -> laravel::Result<()> {
     let admin = support::make_user("Admin", "layer-version@example.com").await?;
     let organization = support::make_organization("Alpha", "alpha-layers-version").await?;

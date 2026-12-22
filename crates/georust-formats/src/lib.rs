@@ -73,6 +73,7 @@ pub struct RasterDataset {
     pub wkt: Option<String>,
     pub geo_transform: Option<[f64; 6]>,
     pub extent: Option<[f64; 4]>,
+    pub cloud_optimized: bool,
     pub bands: Vec<RasterBand>,
 }
 
@@ -193,6 +194,13 @@ pub fn parse_raster_json(json: &str) -> Result<RasterDataset, FormatError> {
     });
     let extent = geo_transform
         .and_then(|transform| raster_extent(transform, i64::try_from(width).ok()?, i64::try_from(height).ok()?));
+    let cloud_optimized = info
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("IMAGE_STRUCTURE"))
+        .and_then(|structure| structure.get("LAYOUT"))
+        .and_then(|layout| layout.as_str())
+        .is_some_and(|layout| layout == "COG");
 
     Ok(RasterDataset {
         driver: info.driver_short_name,
@@ -202,6 +210,7 @@ pub fn parse_raster_json(json: &str) -> Result<RasterDataset, FormatError> {
         wkt,
         geo_transform,
         extent,
+        cloud_optimized,
         bands: info
             .bands
             .into_iter()
@@ -376,6 +385,8 @@ struct GdalInfo {
     geo_transform: Option<Vec<f64>>,
     #[serde(default)]
     stac: Option<Stac>,
+    #[serde(default)]
+    metadata: Option<serde_json::Value>,
     #[serde(default)]
     bands: Vec<GdalBand>,
 }

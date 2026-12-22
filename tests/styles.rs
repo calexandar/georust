@@ -260,6 +260,63 @@ async fn style_pages_enforce_membership_and_roles(app: Application) -> laravel::
 }
 
 #[laravel::test]
+async fn raster_layers_use_builtin_color_map_styles(app: Application) -> laravel::Result<()> {
+    let admin = support::make_user("Admin", "style-raster-admin@example.com").await?;
+    let organization = support::make_organization("Alpha", "alpha-styles-raster").await?;
+    support::add_member(&organization, &admin, Role::Admin).await?;
+
+    let datastore = support::make_file_datastore(
+        &organization,
+        "Elevation raster",
+        "elevation.tif",
+        FileFormat::GeoTiff,
+        "datastores/elevation.tif",
+    )
+    .await?;
+    let dataset = support::make_raster_dataset(&datastore, "elevation").await?;
+    let layer = support::make_layer(&organization, &dataset, &admin, "elevation").await?;
+    let vector_style = support::make_style(&organization, &admin, "roads", builtin_style()).await?;
+
+    let layer_path = format!("/organizations/{}/layers/{}", organization.id, layer.public_id);
+    let styles_path = format!("{layer_path}/styles");
+
+    app.patch(&styles_path)
+        .acting_as(&admin)
+        .from(&layer_path)
+        .json(json!({
+            "style_ids": [],
+            "default_style": "terrain",
+        }))
+        .await
+        .assert_redirect_back();
+
+    let stored = Layer::find(layer.id).await?.expect("the layer should exist");
+    assert_eq!(stored.default_style.as_deref(), Some("terrain"));
+
+    app.patch(&styles_path)
+        .acting_as(&admin)
+        .from(&layer_path)
+        .json(json!({
+            "style_ids": [],
+            "default_style": "missing",
+        }))
+        .await
+        .assert_invalid(&["default_style"]);
+
+    app.patch(&styles_path)
+        .acting_as(&admin)
+        .from(&layer_path)
+        .json(json!({
+            "style_ids": [vector_style.id],
+            "default_style": null,
+        }))
+        .await
+        .assert_invalid(&["style_ids"]);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn layer_styles_are_associated_with_a_default_and_cleaned_up(app: Application) -> laravel::Result<()> {
     let admin = support::make_user("Admin", "style-layer-admin@example.com").await?;
     let organization = support::make_organization("Alpha", "alpha-styles-layer").await?;

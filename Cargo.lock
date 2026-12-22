@@ -1757,6 +1757,7 @@ dependencies = [
  "georust-formats",
  "georust-geometry",
  "georust-postgis",
+ "georust-raster",
  "georust-render",
  "georust-tiles",
  "hex",
@@ -1804,6 +1805,14 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "georust-raster"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "tiny-skia",
 ]
 
 [[package]]

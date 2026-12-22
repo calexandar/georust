@@ -63,6 +63,14 @@ impl WmsError {
         }
     }
 
+    pub fn raster_not_queryable(value: &str) -> Self {
+        Self {
+            code: "LayerNotQueryable",
+            message: format!("The raster layer `{value}` does not support GetFeatureInfo."),
+            locator: Some("QUERY_LAYERS".to_owned()),
+        }
+    }
+
     pub fn operation_not_supported(value: &str) -> Self {
         Self {
             code: "OperationNotSupported",
@@ -88,7 +96,7 @@ impl WmsError {
     }
 
     pub fn timeout() -> Self {
-        Self::no_applicable_code("Reading the features for this request timed out.")
+        Self::no_applicable_code("Reading the data for this request timed out.")
     }
 
     /// Whether the exception is a server-side failure rather than a request

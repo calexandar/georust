@@ -82,22 +82,48 @@ export default function Show({
                         </div>
                         <dl className="grid gap-4 p-5 sm:grid-cols-2">
                             <Detail label="Source dataset">{dataset.name}</Detail>
-                            <Detail label="Geometry">{dataset.geometry_type ?? '—'}</Detail>
+                            <Detail label="Kind">{dataset.kind === 'raster' ? 'Raster' : 'Vector'}</Detail>
                             <Detail label="Native CRS">{layer.native_srid ? `EPSG:${layer.native_srid}` : '—'}</Detail>
                             <Detail label="Output CRS">
                                 {layer.output_srids.length > 0
                                     ? layer.output_srids.map((srid) => `EPSG:${srid}`).join(', ')
                                     : '—'}
                             </Detail>
-                            <Detail label="Features">
-                                {dataset.feature_count !== null ? dataset.feature_count.toLocaleString() : '—'}
-                            </Detail>
-                            <Detail label="Attributes">
-                                {layer.exposed_attributes.length} of {dataset.attributes.length} exposed
-                            </Detail>
-                            <Detail label="Default / maximum limit">
-                                {layer.default_limit.toLocaleString()} / {layer.max_limit.toLocaleString()}
-                            </Detail>
+                            {dataset.kind === 'raster' && dataset.raster ? (
+                                <>
+                                    <Detail label="Raster size">
+                                        {dataset.raster.width.toLocaleString()} ×{' '}
+                                        {dataset.raster.height.toLocaleString()}
+                                    </Detail>
+                                    <Detail label="Bands">
+                                        {dataset.raster.bands
+                                            .map((band) => `band-${band.index} (${band.data_type})`)
+                                            .join(', ') || '—'}
+                                    </Detail>
+                                    <Detail label="Driver">
+                                        {dataset.raster.driver || '—'}
+                                        {dataset.raster.cloud_optimized ? ' (COG)' : ''}
+                                    </Detail>
+                                    <Detail label="Geotransform">
+                                        {dataset.raster.geo_transform
+                                            ? dataset.raster.geo_transform.map((value) => value.toFixed(4)).join(', ')
+                                            : '—'}
+                                    </Detail>
+                                </>
+                            ) : (
+                                <>
+                                    <Detail label="Geometry">{dataset.geometry_type ?? '—'}</Detail>
+                                    <Detail label="Features">
+                                        {dataset.feature_count !== null ? dataset.feature_count.toLocaleString() : '—'}
+                                    </Detail>
+                                    <Detail label="Attributes">
+                                        {layer.exposed_attributes.length} of {dataset.attributes.length} exposed
+                                    </Detail>
+                                    <Detail label="Default / maximum limit">
+                                        {layer.default_limit.toLocaleString()} / {layer.max_limit.toLocaleString()}
+                                    </Detail>
+                                </>
+                            )}
                             <Detail label="Default style">{layer.default_style ?? '—'}</Detail>
                             <Detail label="Bounds">
                                 {layer.bounds ? layer.bounds.map((value) => value.toFixed(4)).join(', ') : '—'}
@@ -150,9 +176,38 @@ export default function Show({
 
                     <Card>
                         <div className="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-                            <SectionTitle>Schema</SectionTitle>
+                            <SectionTitle>{dataset.kind === 'raster' ? 'Bands' : 'Schema'}</SectionTitle>
                         </div>
-                        {dataset.attributes.length === 0 ? (
+                        {dataset.kind === 'raster' ? (
+                            dataset.raster && dataset.raster.bands.length > 0 ? (
+                                <table className="w-full text-left text-sm">
+                                    <thead className="bg-zinc-50 text-xs text-zinc-500 uppercase dark:bg-zinc-950 dark:text-zinc-400">
+                                        <tr>
+                                            <th className="px-5 py-2 font-medium">Band</th>
+                                            <th className="px-5 py-2 font-medium">Type</th>
+                                            <th className="px-5 py-2 font-medium">NoData</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                                        {dataset.raster.bands.map((band) => (
+                                            <tr key={band.index}>
+                                                <td className="px-5 py-2 font-medium">band-{band.index}</td>
+                                                <td className="px-5 py-2 text-zinc-500 dark:text-zinc-400">
+                                                    {band.data_type}
+                                                </td>
+                                                <td className="px-5 py-2 text-zinc-500 dark:text-zinc-400">
+                                                    {band.nodata ?? '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <div className="p-5">
+                                    <EmptyState>This dataset reports no raster bands.</EmptyState>
+                                </div>
+                            )
+                        ) : dataset.attributes.length === 0 ? (
                             <div className="p-5">
                                 <EmptyState>This dataset reports no attributes.</EmptyState>
                             </div>
@@ -194,6 +249,7 @@ export default function Show({
                         styles={styles}
                         associatedStyleIds={associated_style_ids}
                         canManage={can_manage}
+                        isRaster={dataset.kind === 'raster'}
                     />
 
                     <PublicationCard organizationId={organization.id} layer={layer} canManage={can_manage} />
@@ -235,18 +291,80 @@ function LayerStylesCard({
     styles,
     associatedStyleIds,
     canManage,
+    isRaster,
 }: {
     organizationId: number;
     layer: Layer;
     styles: Style[];
     associatedStyleIds: number[];
     canManage: boolean;
+    isRaster: boolean;
 }) {
     const layerUrl = `/organizations/${organizationId}/layers/${layer.public_id}`;
     const form = useForm({
         style_ids: associatedStyleIds,
         default_style: layer.default_style ?? '',
     });
+
+    if (isRaster) {
+        function submitColorMap(event: FormEvent<HTMLFormElement>) {
+            event.preventDefault();
+
+            form.transform(() => ({
+                style_ids: [],
+                default_style: form.data.default_style.trim() === '' ? null : form.data.default_style.trim(),
+            }));
+
+            form.patch(`${layerUrl}/styles`, { preserveScroll: true });
+        }
+
+        return (
+            <Card>
+                <div className="border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
+                    <SectionTitle>Styles</SectionTitle>
+                </div>
+
+                {!canManage ? (
+                    <div className="space-y-2 p-5 text-sm">
+                        <div className="flex items-center justify-between">
+                            <span className="text-zinc-500 dark:text-zinc-400">Default color map</span>
+                            <span>{layer.default_style ?? 'grayscale'}</span>
+                        </div>
+                        <p className="text-zinc-500 dark:text-zinc-400">
+                            Raster layers render with built-in color maps.
+                        </p>
+                    </div>
+                ) : (
+                    <form onSubmit={submitColorMap} className="space-y-4 p-5">
+                        <div>
+                            <label htmlFor="layer-style-default" className={labelClass}>
+                                Default color map
+                            </label>
+                            <select
+                                id="layer-style-default"
+                                className={`mt-1.5 ${inputClass}`}
+                                value={form.data.default_style}
+                                onChange={(event) => form.setData('default_style', event.target.value)}
+                            >
+                                <option value="">Grayscale (default)</option>
+                                <option value="grayscale">Grayscale</option>
+                                <option value="viridis">Viridis</option>
+                                <option value="terrain">Terrain</option>
+                            </select>
+                            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                WMS and PNG WCS requests can also choose grayscale, viridis, or terrain directly.
+                            </p>
+                            <FieldError message={form.errors.default_style} />
+                        </div>
+
+                        <button type="submit" disabled={form.processing} className={buttonPrimary}>
+                            {form.processing ? 'Saving…' : 'Save styles'}
+                        </button>
+                    </form>
+                )}
+            </Card>
+        );
+    }
 
     const associatedStyles = styles.filter((style) => form.data.style_ids.includes(style.id));
     const defaultNotAssociated =
@@ -591,7 +709,7 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
                 <FieldError message={(form.errors as Record<string, string | undefined>).bounds} />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className={`grid gap-4 ${dataset.kind === 'raster' ? '' : 'sm:grid-cols-3'}`}>
                 <div>
                     <label htmlFor="layer-output-srids" className={labelClass}>
                         Output SRIDs
@@ -606,61 +724,69 @@ function LayerForm({ organizationId, layer, dataset }: { organizationId: number;
                     <FieldError message={form.errors.output_srids} />
                 </div>
 
-                <div>
-                    <label htmlFor="layer-default-limit" className={labelClass}>
-                        Default limit
-                    </label>
-                    <input
-                        id="layer-default-limit"
-                        type="number"
-                        min={1}
-                        className={`mt-1.5 ${inputClass}`}
-                        value={form.data.default_limit}
-                        onChange={(event) => form.setData('default_limit', event.target.value)}
-                    />
-                    <FieldError message={form.errors.default_limit} />
-                </div>
-
-                <div>
-                    <label htmlFor="layer-max-limit" className={labelClass}>
-                        Maximum limit
-                    </label>
-                    <input
-                        id="layer-max-limit"
-                        type="number"
-                        min={1}
-                        className={`mt-1.5 ${inputClass}`}
-                        value={form.data.max_limit}
-                        onChange={(event) => form.setData('max_limit', event.target.value)}
-                    />
-                    <FieldError message={form.errors.max_limit} />
-                </div>
-            </div>
-
-            <div>
-                <span className={labelClass}>Exposed attributes</span>
-                {dataset.attributes.length === 0 ? (
-                    <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">No attributes available.</p>
-                ) : (
-                    <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-                        {dataset.attributes.map((attribute) => (
-                            <label
-                                key={attribute.name}
-                                className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800"
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.exposed_attributes.includes(attribute.name)}
-                                    onChange={(event) => toggleAttribute(attribute.name, event.target.checked)}
-                                />
-                                <span className="font-medium">{attribute.name}</span>
-                                <span className="text-xs text-zinc-500 dark:text-zinc-400">{attribute.field_type}</span>
+                {dataset.kind !== 'raster' && (
+                    <>
+                        <div>
+                            <label htmlFor="layer-default-limit" className={labelClass}>
+                                Default limit
                             </label>
-                        ))}
-                    </div>
+                            <input
+                                id="layer-default-limit"
+                                type="number"
+                                min={1}
+                                className={`mt-1.5 ${inputClass}`}
+                                value={form.data.default_limit}
+                                onChange={(event) => form.setData('default_limit', event.target.value)}
+                            />
+                            <FieldError message={form.errors.default_limit} />
+                        </div>
+
+                        <div>
+                            <label htmlFor="layer-max-limit" className={labelClass}>
+                                Maximum limit
+                            </label>
+                            <input
+                                id="layer-max-limit"
+                                type="number"
+                                min={1}
+                                className={`mt-1.5 ${inputClass}`}
+                                value={form.data.max_limit}
+                                onChange={(event) => form.setData('max_limit', event.target.value)}
+                            />
+                            <FieldError message={form.errors.max_limit} />
+                        </div>
+                    </>
                 )}
-                <FieldError message={form.errors.exposed_attributes} />
             </div>
+
+            {dataset.kind !== 'raster' && (
+                <div>
+                    <span className={labelClass}>Exposed attributes</span>
+                    {dataset.attributes.length === 0 ? (
+                        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">No attributes available.</p>
+                    ) : (
+                        <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                            {dataset.attributes.map((attribute) => (
+                                <label
+                                    key={attribute.name}
+                                    className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.exposed_attributes.includes(attribute.name)}
+                                        onChange={(event) => toggleAttribute(attribute.name, event.target.checked)}
+                                    />
+                                    <span className="font-medium">{attribute.name}</span>
+                                    <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                                        {attribute.field_type}
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                    <FieldError message={form.errors.exposed_attributes} />
+                </div>
+            )}
 
             <button type="submit" disabled={form.processing} className={buttonPrimary}>
                 {form.processing ? 'Saving…' : 'Save configuration'}

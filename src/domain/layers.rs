@@ -4,7 +4,6 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 
 use crate::domain::audit;
-use crate::geospatial::DatasetKind;
 use crate::models::{Dataset, Datastore, Layer, LayerConfiguration, LayerVersion};
 
 /// The editable part of a layer. The source dataset determines the native CRS
@@ -292,10 +291,6 @@ async fn next_version(layer_id: u64) -> laravel::Result<i32> {
 }
 
 fn build_configuration(dataset: &Dataset, draft: LayerDraft) -> laravel::Result<LayerConfiguration> {
-    if dataset.kind != DatasetKind::Vector {
-        invalid!(dataset_id => "Only vector datasets can be published as layers.");
-    }
-
     let name = normalize_name(&draft.name);
     if name.is_empty() {
         invalid!(name => "Choose a name that contains at least one letter or number.");

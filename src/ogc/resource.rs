@@ -60,6 +60,12 @@ pub fn landing_value() -> Value {
             Link::new("/tileMatrixSets", "http://www.opengis.net/def/rel/ogc/1.0/tiling-schemes")
                 .media_type("application/json")
                 .title("Tile matrix sets"),
+            Link::new("/wms", "service")
+                .media_type("text/xml")
+                .title("Web Map Service"),
+            Link::new("/wcs", "service")
+                .media_type("application/xml")
+                .title("Web Coverage Service"),
         ],
     })
 }

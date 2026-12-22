@@ -2,7 +2,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::domain::{audit, layers as layer_domain, styles as style_domain};
-use crate::geospatial::DatasetKind;
 use crate::http::handlers::datasets::datastore_for;
 use crate::models::{Dataset, Datastore, Layer, LayerPolicy, Organization, OrganizationPolicy, Style, User};
 
@@ -235,7 +234,6 @@ pub async fn available_datasets(organization_id: u64) -> laravel::Result<Vec<Dat
     for datastore in datastores {
         let mut found = Dataset::query()
             .filter(Dataset::datastore_id.eq(datastore.id))
-            .filter(Dataset::kind.eq(DatasetKind::Vector))
             .order_by(Dataset::name)
             .get()
             .await?;

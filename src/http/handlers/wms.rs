@@ -1,19 +1,24 @@
 use georust_geometry::{BoundingBox, Crs, Transformer, validate};
 use georust_postgis::{FeatureQuery, FeatureRecord, read_features};
-use georust_render::{MapRenderer, RenderFeature, StyledLayer};
+use georust_raster::{BandRenderOptions, ColorMap, RasterError, RgbaImage, plan_map_window, render_band};
+use georust_render::{MapRenderer, RenderFeature, StyleDefinition, StyledLayer};
 use laravel::http::Response;
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::domain::styles;
 use crate::geospatial::postgis;
+use crate::geospatial::raster::{self as raster_access, RasterAccessError};
 use crate::ogc::feature_value;
 use crate::wms::{
     GetFeatureInfoRequest, GetMapRequest, MAX_RENDER_FEATURES, Operation, RawWmsQuery, WmsError, capabilities_xml,
     ensure_pixel_budget, parse,
 };
 
-use super::ogc::{PublishedCollection, published_collection, published_collections};
+use super::ogc::{
+    PublishedCollection, PublishedRaster, published_collection, published_collections, published_raster,
+    published_rasters,
+};
 
 /// Database reads stop after this long so one slow extent cannot hold a
 /// rendering worker indefinitely.
@@ -31,17 +36,42 @@ pub async fn service(request: Request) -> Response {
 }
 
 async fn capabilities() -> Response {
-    match published_collections().await {
-        Ok(collections) => {
-            Response::new(capabilities_xml(&collections)).with_header("content-type", "text/xml; charset=utf-8")
-        }
+    let collections = match published_collections().await {
+        Ok(collections) => collections,
         Err(error) => {
             tracing::error!(error = %error, "WMS capabilities lookup failed");
-            exception(WmsError::no_applicable_code(
+            return exception(WmsError::no_applicable_code(
                 "The capabilities document could not be built.",
-            ))
+            ));
         }
-    }
+    };
+    let rasters = match published_rasters().await {
+        Ok(rasters) => rasters,
+        Err(error) => {
+            tracing::error!(error = %error, "WMS capabilities raster lookup failed");
+            return exception(WmsError::no_applicable_code(
+                "The capabilities document could not be built.",
+            ));
+        }
+    };
+
+    Response::new(capabilities_xml(&collections, &rasters)).with_header("content-type", "text/xml; charset=utf-8")
+}
+
+enum ResolvedPublished {
+    Vector(PublishedCollection),
+    Raster(PublishedRaster),
+}
+
+enum MapLayer {
+    Vector {
+        collection: PublishedCollection,
+        style: StyleDefinition,
+    },
+    Raster {
+        raster: PublishedRaster,
+        color_map: ColorMap,
+    },
 }
 
 async fn get_map(map: GetMapRequest) -> Response {
@@ -52,97 +82,159 @@ async fn get_map(map: GetMapRequest) -> Response {
     let mut resolved = Vec::with_capacity(map.layers.len());
 
     for (index, name) in map.layers.iter().enumerate() {
-        let collection = match resolve_layer(name).await {
-            Ok(collection) => collection,
+        let published = match resolve_layer(name).await {
+            Ok(published) => published,
             Err(error) => return exception(error),
         };
         let requested_style = map.styles.get(index).map(String::as_str).unwrap_or("default");
-        let Some(style) = styles::resolve_style(
-            &collection.styles,
-            collection.layer.default_style.as_deref(),
-            requested_style,
-        ) else {
-            return exception(WmsError::style_not_defined(requested_style));
-        };
 
-        resolved.push((collection, style));
+        match published {
+            ResolvedPublished::Vector(collection) => {
+                let Some(style) = styles::resolve_style(
+                    &collection.styles,
+                    collection.layer.default_style.as_deref(),
+                    requested_style,
+                ) else {
+                    return exception(WmsError::style_not_defined(requested_style));
+                };
+
+                resolved.push(MapLayer::Vector { collection, style });
+            }
+            ResolvedPublished::Raster(raster) => {
+                let Some(color_map) = resolve_raster_color_map(&raster, requested_style) else {
+                    return exception(WmsError::style_not_defined(requested_style));
+                };
+
+                resolved.push(MapLayer::Raster { raster, color_map });
+            }
+        }
     }
 
-    let query_bbox = match transform_bbox(map.crs, Crs::Crs84, map.bbox) {
-        Ok(bbox) => bbox,
-        Err(error) => return exception(error),
-    };
+    let has_vector = resolved.iter().any(|layer| matches!(layer, MapLayer::Vector { .. }));
 
-    let to_map_crs = match Transformer::new(Crs::Crs84, map.crs) {
-        Ok(transformer) => transformer,
-        Err(error) => {
-            tracing::error!(error = %error, "WMS render CRS could not be initialized");
-            return exception(WmsError::no_applicable_code("The map CRS could not be prepared."));
-        }
-    };
-
-    let scale_denominator = match map_scale_denominator(map.crs, map.bbox, map.width) {
-        Ok(denominator) => denominator,
-        Err(error) => return exception(error),
-    };
-
-    let mut remaining = MAX_RENDER_FEATURES;
-    let mut rendered_features = Vec::with_capacity(resolved.len());
-
-    for (collection, _) in &resolved {
-        let records = match read_bounded(collection, query_bbox, remaining).await {
-            Ok(records) => records,
+    let query_context = if has_vector {
+        let query_bbox = match transform_bbox(map.crs, Crs::Crs84, map.bbox) {
+            Ok(bbox) => bbox,
             Err(error) => return exception(error),
         };
-
-        remaining -= records.len();
-        let mut features = Vec::with_capacity(records.len());
-
-        for record in records {
-            let Some(mut geometry) = record.geometry else {
-                continue;
-            };
-
-            if let Err(error) = validate(&geometry) {
-                tracing::error!(feature = %record.id, error = %error, "WMS feature geometry is invalid");
-                return exception(WmsError::no_applicable_code("A feature geometry is invalid."));
+        let to_map_crs = match Transformer::new(Crs::Crs84, map.crs) {
+            Ok(transformer) => transformer,
+            Err(error) => {
+                tracing::error!(error = %error, "WMS render CRS could not be initialized");
+                return exception(WmsError::no_applicable_code("The map CRS could not be prepared."));
             }
+        };
 
-            if let Err(error) = to_map_crs.transform_geometry_in_place(&mut geometry) {
-                tracing::error!(error = %error, "WMS feature geometry transform failed");
-                return exception(WmsError::no_applicable_code(
-                    "A feature geometry could not be transformed.",
-                ));
-            }
+        Some((query_bbox, to_map_crs))
+    } else {
+        None
+    };
 
-            features.push(RenderFeature {
-                geometry,
-                attributes: record.properties,
-            });
+    let scale_denominator = if has_vector {
+        match map_scale_denominator(map.crs, map.bbox, map.width) {
+            Ok(denominator) => Some(denominator),
+            Err(error) => return exception(error),
         }
-
-        rendered_features.push(features);
-    }
-
-    let styled_layers: Vec<StyledLayer<'_>> = resolved
-        .iter()
-        .zip(rendered_features.iter())
-        .map(|((_, style), features)| StyledLayer { style, features })
-        .collect();
+    } else {
+        None
+    };
 
     let background = if map.transparent {
         [0, 0, 0, 0]
     } else {
         [255, 255, 255, 255]
     };
-    let renderer = match MapRenderer::new(map.bbox, map.width, map.height, background, scale_denominator) {
-        Ok(renderer) => renderer,
-        Err(error) => return exception(WmsError::invalid("BBOX", error.to_string())),
+    let mut canvas = match RgbaImage::filled(map.width, map.height, background) {
+        Ok(canvas) => canvas,
+        Err(error) => return exception(map_raster_error(RasterAccessError::from(error))),
     };
-    let png = match renderer.render_layers(&styled_layers) {
+
+    let mut remaining = MAX_RENDER_FEATURES;
+
+    for layer in resolved {
+        match layer {
+            MapLayer::Vector { collection, style } => {
+                let Some((query_bbox, to_map_crs)) = query_context.as_ref() else {
+                    continue;
+                };
+                let Some(scale_denominator) = scale_denominator else {
+                    continue;
+                };
+                let records = match read_bounded(&collection, *query_bbox, remaining).await {
+                    Ok(records) => records,
+                    Err(error) => return exception(error),
+                };
+
+                remaining -= records.len();
+                let mut features = Vec::with_capacity(records.len());
+
+                for record in records {
+                    let Some(mut geometry) = record.geometry else {
+                        continue;
+                    };
+
+                    if let Err(error) = validate(&geometry) {
+                        tracing::error!(feature = %record.id, error = %error, "WMS feature geometry is invalid");
+                        return exception(WmsError::no_applicable_code("A feature geometry is invalid."));
+                    }
+
+                    if let Err(error) = to_map_crs.transform_geometry_in_place(&mut geometry) {
+                        tracing::error!(error = %error, "WMS feature geometry transform failed");
+                        return exception(WmsError::no_applicable_code(
+                            "A feature geometry could not be transformed.",
+                        ));
+                    }
+
+                    features.push(RenderFeature {
+                        geometry,
+                        attributes: record.properties,
+                    });
+                }
+
+                let renderer = match MapRenderer::new(map.bbox, map.width, map.height, [0, 0, 0, 0], scale_denominator)
+                {
+                    Ok(renderer) => renderer,
+                    Err(error) => return exception(WmsError::invalid("BBOX", error.to_string())),
+                };
+                let pixels = match renderer.render_layers_rgba(&[StyledLayer {
+                    style: &style,
+                    features: &features,
+                }]) {
+                    Ok(pixels) => pixels,
+                    Err(error) => {
+                        tracing::error!(error = %error, "WMS vector layer render failed");
+                        return exception(WmsError::no_applicable_code("The map could not be rendered."));
+                    }
+                };
+                let image = match RgbaImage::new(map.width, map.height, pixels) {
+                    Ok(image) => image,
+                    Err(error) => return exception(map_raster_error(RasterAccessError::from(error))),
+                };
+
+                if let Err(error) = canvas.overlay(&image, 0, 0) {
+                    tracing::error!(error = %error, "WMS vector layer composition failed");
+                    return exception(WmsError::no_applicable_code("The map could not be rendered."));
+                }
+            }
+            MapLayer::Raster { raster, color_map } => {
+                match render_raster_layer(&raster, color_map, map.crs, map.bbox, map.width, map.height).await {
+                    Ok(Some((image, offset_x, offset_y))) => {
+                        if let Err(error) = canvas.overlay(&image, offset_x, offset_y) {
+                            tracing::error!(error = %error, "WMS raster layer composition failed");
+                            return exception(WmsError::no_applicable_code("The map could not be rendered."));
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => return exception(error),
+                }
+            }
+        }
+    }
+
+    let png = match canvas.encode_png() {
         Ok(png) => png,
         Err(error) => {
-            tracing::error!(error = %error, "WMS map render failed");
+            tracing::error!(error = %error, "WMS map encoding failed");
             return exception(WmsError::no_applicable_code("The map could not be rendered."));
         }
     };
@@ -150,6 +242,90 @@ async fn get_map(map: GetMapRequest) -> Response {
     Response::new(png)
         .with_header("content-type", "image/png")
         .with_header("cache-control", "no-store")
+}
+
+fn resolve_raster_color_map(raster: &PublishedRaster, requested: &str) -> Option<ColorMap> {
+    if requested.eq_ignore_ascii_case("default") {
+        raster
+            .layer
+            .default_style
+            .as_deref()
+            .and_then(ColorMap::parse)
+            .or(Some(ColorMap::Grayscale))
+    } else {
+        ColorMap::parse(requested)
+    }
+}
+
+async fn render_raster_layer(
+    raster: &PublishedRaster,
+    color_map: ColorMap,
+    map_crs: Crs,
+    map_bbox: BoundingBox,
+    map_width: u32,
+    map_height: u32,
+) -> Result<Option<(RgbaImage, u32, u32)>, WmsError> {
+    let viewport = if raster.crs.srid() == map_crs.srid() {
+        [map_bbox.min_x, map_bbox.min_y, map_bbox.max_x, map_bbox.max_y]
+    } else {
+        let transformer = Transformer::new(map_crs, raster.crs).map_err(|error| {
+            tracing::error!(error = %error, "WMS raster viewport transform could not be initialized");
+            WmsError::no_applicable_code("The map CRS could not be prepared.")
+        })?;
+        let transformed = transformer.transform_bounding_box(&map_bbox).map_err(|error| {
+            tracing::error!(error = %error, "WMS raster viewport transform failed");
+            WmsError::invalid("BBOX", "The BBOX could not be transformed to the layer CRS.")
+        })?;
+        [
+            transformed.min_x,
+            transformed.min_y,
+            transformed.max_x,
+            transformed.max_y,
+        ]
+    };
+
+    let plan = match plan_map_window(&raster.layout, viewport, map_width, map_height) {
+        Ok(plan) => plan,
+        Err(RasterError::EmptyWindow) => return Ok(None),
+        Err(error) => return Err(map_raster_error(error.into())),
+    };
+
+    let Some(band) = raster.default_band() else {
+        return Err(WmsError::no_applicable_code("The raster layer has no bands."));
+    };
+    let resampling = raster.default_resampling(band);
+    let window = raster_access::read_window_float32(
+        &raster.path,
+        plan.source,
+        plan.output_width,
+        plan.output_height,
+        resampling,
+        band,
+        raster_access::RASTER_TIMEOUT,
+    )
+    .await
+    .map_err(map_raster_error)?;
+    let options = BandRenderOptions {
+        color_map,
+        min: None,
+        max: None,
+        nodata: raster.band_nodata(band),
+    };
+    let image = render_band(window.width, window.height, &window.samples, &options)
+        .map_err(|error| map_raster_error(error.into()))?;
+
+    Ok(Some((image, plan.offset_x, plan.offset_y)))
+}
+
+fn map_raster_error(error: RasterAccessError) -> WmsError {
+    match error {
+        error if error.is_request_error() => WmsError::invalid("BBOX", error.to_string()),
+        RasterAccessError::Timeout => WmsError::timeout(),
+        error => {
+            tracing::error!(error = %error, "WMS raster access failed");
+            WmsError::no_applicable_code("The raster data could not be read.")
+        }
+    }
 }
 
 fn map_scale_denominator(crs: Crs, bbox: BoundingBox, width: u32) -> Result<f64, WmsError> {
@@ -195,7 +371,8 @@ async fn get_feature_info(info: GetFeatureInfoRequest) -> Response {
 
     for name in &info.query_layers {
         let collection = match resolve_layer(name).await {
-            Ok(collection) => collection,
+            Ok(ResolvedPublished::Vector(collection)) => collection,
+            Ok(ResolvedPublished::Raster(_)) => return exception(WmsError::raster_not_queryable(name)),
             Err(error) => return exception(error),
         };
         let records = match read_page(&collection, query_bbox, info.feature_count).await {
@@ -222,16 +399,25 @@ async fn get_feature_info(info: GetFeatureInfoRequest) -> Response {
     .with_header("content-type", "application/json")
 }
 
-async fn resolve_layer(name: &str) -> Result<PublishedCollection, WmsError> {
+async fn resolve_layer(name: &str) -> Result<ResolvedPublished, WmsError> {
     let Ok(public_id) = laravel::str::Uuid::parse_str(name) else {
         return Err(WmsError::layer_not_defined(name));
     };
 
     match published_collection(public_id).await {
-        Ok(Some(collection)) => Ok(collection),
-        Ok(None) => Err(WmsError::layer_not_defined(name)),
+        Ok(Some(collection)) => return Ok(ResolvedPublished::Vector(collection)),
+        Ok(None) => {}
         Err(error) => {
             tracing::error!(error = %error, layer = name, "WMS layer lookup failed");
+            return Err(WmsError::no_applicable_code("The requested layer could not be loaded."));
+        }
+    }
+
+    match published_raster(public_id).await {
+        Ok(Some(raster)) => Ok(ResolvedPublished::Raster(raster)),
+        Ok(None) => Err(WmsError::layer_not_defined(name)),
+        Err(error) => {
+            tracing::error!(error = %error, layer = name, "WMS raster layer lookup failed");
             Err(WmsError::no_applicable_code("The requested layer could not be loaded."))
         }
     }

@@ -100,6 +100,9 @@ async fn inspect_raster(path: &Path) -> Result<DatasetSnapshot, GeospatialError>
                     nodata: band.nodata,
                 })
                 .collect(),
+            driver: raster.driver,
+            cloud_optimized: raster.cloud_optimized,
+            geo_transform: raster.geo_transform,
         }),
     })
 }

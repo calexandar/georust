@@ -22,9 +22,12 @@ The repository pins Rust in `rust-toolchain.toml` (currently `1.99.1`).
 Newer patch releases are usually fine. Check the version and the tests before
 assuming compatibility.
 
-Map rendering has no native prerequisite. `georust-render` uses the pure-Rust
-`tiny-skia` rasterizer and its PNG encoder, so it needs no GDAL, PROJ, or map
-server installation.
+Vector map rendering has no native prerequisite. `georust-render` uses the
+pure-Rust `tiny-skia` rasterizer and its PNG encoder, so it needs no GDAL,
+PROJ, or map server installation. Raster WMS rendering and WCS coverage reads
+shell out to `gdal_translate`, so GDAL 3.12 (with `gdal-data` and `projlib`)
+must be installed for raster tests and raster requests; no GDAL library is
+linked into the Rust workspace.
 
 ## Windows
 
@@ -130,9 +133,12 @@ npm run check
 ```
 
 The PostGIS spike skips when `GEORUST_TEST_DATABASE_URL` is unset. The GDAL
-spike skips when its tools are unavailable, so a green run without those
-variables does not prove the native stack works. Set them for a real check. The
-CRS transform tests run unconditionally because they use pure Rust.
+spike and raster WMS/WCS tests skip when their tools are unavailable, so a
+green run without those variables does not prove the native stack works. Set
+them for a real check. Do not set `GEORUST_GDAL_BIN` when running import tests
+that expect the `ogr2ogr` executable name in the process path; putting the GDAL
+bin directory on `PATH` works for both inspection and raster tests. The CRS
+transform and pure raster tests run unconditionally because they use pure Rust.
 
 ## Ubuntu / Debian
 

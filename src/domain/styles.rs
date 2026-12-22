@@ -1,3 +1,4 @@
+use georust_raster::ColorMap;
 use georust_render::StyleDefinition;
 use laravel::db;
 use laravel::model::{create, update};
@@ -6,6 +7,7 @@ use laravel::validation::invalid;
 
 use crate::domain::audit;
 use crate::domain::layers as layer_domain;
+use crate::geospatial::DatasetKind;
 use crate::models::{Dataset, Layer, Style, StyleVersion};
 
 /// The editable part of a style. The definition is validated before it is
@@ -190,11 +192,22 @@ pub async fn set_layer_styles(
         styles.push(style);
     }
 
-    let default_style = default_style
+    let mut default_style = default_style
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
 
-    if let Some(default_style) = &default_style
+    if dataset.kind == DatasetKind::Raster {
+        if !ids.is_empty() {
+            invalid!(style_ids => "Raster layers use built-in color maps instead of registered styles.");
+        }
+
+        if let Some(requested) = &default_style {
+            let Some(color_map) = ColorMap::parse(requested) else {
+                invalid!(default_style => "Choose a built-in color map: grayscale, viridis, or terrain.");
+            };
+            default_style = Some(color_map.name().to_owned());
+        }
+    } else if let Some(default_style) = &default_style
         && !styles.iter().any(|style| style.name == *default_style)
     {
         invalid!(default_style => "Choose an associated style as the layer default.");

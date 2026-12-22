@@ -35,9 +35,11 @@ The Phase 0 spike crates live under `crates/`:
 - `georust-render` - Map symbolization and rasterization to PNG.
 - `georust-tiles` - Tile matrix sets and deterministic Mapbox Vector Tile
   encoding.
+- `georust-raster` - Bounded raster window math, color maps, NoData handling,
+  and RGBA rendering.
 
-Only real spikes are members. Future crates (WFS server, raster access) are
-added when their phases begin.
+Only real spikes are members. Future crates (WFS server and later capabilities)
+are added when their phases begin.
 
 ## Results
 
@@ -191,6 +193,48 @@ cache covers the Phase 8 tile service without adding a tile server or external
 cache. Cache configuration versions derive from the existing layer and style
 version history, so invalidation is explicit and stale tiles cannot be served.
 
+### Raster access and WCS
+
+**Approach:** `georust-raster` is a pure-Rust crate that validates north-up
+affine geotransforms, plans source pixel windows and bounded output sizes,
+derives viewport windows for WMS, names resampling methods, applies the
+grayscale, viridis, and terrain color maps, masks NoData as transparent, and
+composes straight-alpha RGBA layers into PNG through `tiny-skia`. The control
+plane keeps the GDAL CLI boundary: `gdal_translate -of ENVI -ot Float32
+-srcwin x y w h -outsize W H -r <method>` reads one bounded band window for
+WMS and PNG coverages, while `-of GTiff` with `-b` per band produces coverage
+GeoTIFFs whose CRS and geotransform are derived by GDAL for the window and
+scale. Processes use a 20-second timeout, are killed when the request future is
+dropped, and write into temporary workspaces that are removed on drop.
+
+**Verified:**
+
+- raster metadata inspection covers driver, dimensions, bands, data types,
+  NoData, geotransform, extent, EPSG, Cloud Optimized GeoTIFF flag, and WKT
+  from `gdalinfo -json`;
+- pure raster tests cover north-up validation, window and output fitting,
+  resampling validation, color maps, NoData transparency, RGBA overlay, and PNG
+  encoding;
+- native raster tests cover windowed Float32 reads, cleanup of temporary
+  workspaces, invalid window rejection, and output/band limits;
+- WMS raster feature tests cover capabilities, built-in color-map styles,
+  raster map output, `LayerNotQueryable` feature info, and mixed vector/raster
+  compositing;
+- WCS feature tests cover capabilities and DescribeCoverage XML, GeoTIFF
+  window/scale/band output with CRS and geotransform checks, PNG color maps and
+  ranges, OWS exception codes and HTTP statuses, and rotated raster rejection.
+
+**Run it:** `cargo test -p georust-raster`, then the raster feature tests with
+`GDAL` tools on `PATH` or `GEORUST_GDAL_BIN` set (and
+`GEORUST_TEST_DATABASE_URL` for PostGIS-backed mixed maps).
+
+**Finding:** windowed `gdal_translate` calls provide GeoTIFF decoding,
+resampling, and metadata preservation without linking GDAL or introducing
+`unsafe`. The cost is one process per request window, which is bounded by
+explicit pixel, byte, band, and time limits. The WCS 2.0.1 KVP scope is
+intentionally narrow: single-part native-CRS coverages with GeoTIFF and PNG
+outputs.
+
 ## Version and license review
 
 | Dependency | Version | License | Decision |
@@ -202,7 +246,7 @@ version history, so invalidation is explicit and stale tiles cannot be served.
 | `geo` | 0.34.0 | MIT OR Apache-2.0 | Use; validation, orientation, bounds, simplification |
 | `proj4rs` | 0.3.1 | MIT OR Apache-2.0 | Use; pure-Rust CRS transforms |
 | `crs-definitions` | 0.6.0 | MIT OR Apache-2.0 | Use; bundled EPSG definitions for `proj4rs` |
-| `tiny-skia` | 0.12.0 | BSD-3-Clause | Use; pure-Rust map rasterization and PNG encoding |
+| `tiny-skia` | 0.12.0 | BSD-3-Clause | Use; pure-Rust map and raster rendering and PNG encoding |
 | `png` | 0.18.1 | MIT OR Apache-2.0 | Use; PNG encoder behind `tiny-skia` |
 | `thiserror` | 2.x | MIT OR Apache-2.0 | Use |
 | `serde` / `serde_json` | 1.x | MIT OR Apache-2.0 | Use |
@@ -241,6 +285,10 @@ application binary.
 5. **Windows CI.** CI covers Linux. A Windows job is still deferred because the
    native GDAL/PROJ install is not automated; the CLI boundary removes the
    linking blocker.
+6. **COG range access - deferred in Phase 9.** Cloud Optimized GeoTIFFs are
+   detected and reported, but reads still use a local `gdal_translate` window.
+   Virtual file system range reads and remote object storage can be added behind
+   the same raster access boundary if datasets grow beyond local storage.
 
 ## Reproducing the full check
 

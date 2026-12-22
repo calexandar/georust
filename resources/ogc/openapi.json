@@ -3,7 +3,7 @@
     "info": {
         "title": "GeoRust OGC API - Features and Tiles",
         "version": "0.1.0",
-        "description": "Read-only OGC API - Features and Tiles service for published, PostGIS-backed GeoRust layers. Feature coordinates can be requested in CRS84, EPSG:4326, or EPSG:3857; vector tiles are encoded as Mapbox Vector Tiles in the WebMercatorQuad and WorldCRS84Quad tile matrix sets."
+        "description": "Read-only OGC API - Features and Tiles service for published, PostGIS-backed GeoRust layers, alongside WMS 1.3.0 map rendering and WCS 2.0.1 coverage access for published raster layers. Feature coordinates can be requested in CRS84, EPSG:4326, or EPSG:3857; vector tiles are encoded as Mapbox Vector Tiles in the WebMercatorQuad and WorldCRS84Quad tile matrix sets; WCS outputs bounded GeoTIFF and PNG coverage extracts."
     },
     "servers": [
         {
@@ -61,6 +61,75 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/wms": {
+            "get": {
+                "summary": "Web Map Service 1.3.0",
+                "description": "Renders published vector and raster layers to a PNG map, and serves WMS capabilities and vector feature info.",
+                "operationId": "getWms",
+                "parameters": [
+                    {
+                        "name": "SERVICE",
+                        "in": "query",
+                        "schema": { "type": "string" }
+                    },
+                    {
+                        "name": "REQUEST",
+                        "in": "query",
+                        "schema": { "type": "string" }
+                    },
+                    {
+                        "name": "LAYERS",
+                        "in": "query",
+                        "schema": { "type": "string" }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PNG map image, XML capabilities, or JSON feature info.",
+                        "content": {
+                            "image/png": {
+                                "schema": { "type": "string", "format": "binary" }
+                            },
+                            "text/xml": {
+                                "schema": { "type": "string" }
+                            },
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidParameter"
+                    }
+                }
+            }
+        },
+        "/wcs": {
+            "get": {
+                "summary": "Web Coverage Service 2.0.1",
+                "description": "Serves capabilities, coverage descriptions, and bounded GeoTIFF or PNG coverage extracts for published raster layers.",
+                "operationId": "getWcs",
+                "responses": {
+                    "200": {
+                        "description": "Capabilities or coverage description XML, GeoTIFF, or PNG coverage output.",
+                        "content": {
+                            "application/xml": {
+                                "schema": { "type": "string" }
+                            },
+                            "image/tiff": {
+                                "schema": { "type": "string", "format": "binary" }
+                            },
+                            "image/png": {
+                                "schema": { "type": "string", "format": "binary" }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/InvalidParameter"
                     }
                 }
             }
