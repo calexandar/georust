@@ -1771,6 +1771,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "xmlparser",
 ]
 
 [[package]]
@@ -1789,6 +1790,7 @@ dependencies = [
  "geo",
  "geo-types",
  "proj4rs",
+ "serde",
  "thiserror 2.0.21",
 ]
 

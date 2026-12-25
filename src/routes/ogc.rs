@@ -1,6 +1,7 @@
+use laravel::http::Method;
 use laravel::prelude::*;
 
-use crate::http::handlers::{ogc, wcs, wms};
+use crate::http::handlers::{ogc, wcs, wfs, wms};
 
 pub fn routes(route: &mut Router) {
     route.get("/", ogc::landing::show);
@@ -20,4 +21,5 @@ pub fn routes(route: &mut Router) {
     route.get("/tileMatrixSets/{tile_matrix_set}", ogc::tiles::matrix_set);
     route.get("/wms", wms::service);
     route.get("/wcs", wcs::service);
+    route.on(&[Method::GET, Method::POST], "/wfs", wfs::service);
 }

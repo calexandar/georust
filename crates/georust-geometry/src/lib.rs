@@ -38,10 +38,12 @@
 
 mod bounds;
 mod crs;
+mod filter;
 mod geometry;
 mod transform;
 
 pub use bounds::BoundingBox;
 pub use crs::{AxisOrder, Crs, CrsError};
+pub use filter::{AttributeFilter, FilterOperator, FilterValue};
 pub use geometry::{GeometryError, bounding_box, centroid, normalize, simplify, validate};
 pub use transform::{TransformError, Transformer};

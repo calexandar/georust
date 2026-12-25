@@ -1,7 +1,10 @@
 use std::cmp::Ordering;
 
+use georust_geometry::filter::{AttributeFilter, FilterOperator, FilterValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+pub use georust_geometry::filter;
 
 /// The canonical style definition shared by the registry, editor, SLD
 /// conversion, and renderer. Unknown properties are rejected while parsing so
@@ -25,34 +28,6 @@ pub struct StyleRule {
     pub filters: Vec<AttributeFilter>,
     pub symbolizers: Vec<Symbolizer>,
 }
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AttributeFilter {
-    pub property: String,
-    pub operator: FilterOperator,
-    pub value: FilterValue,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FilterOperator {
-    Eq,
-    Ne,
-    Lt,
-    Lte,
-    Gt,
-    Gte,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum FilterValue {
-    Bool(bool),
-    Number(f64),
-    String(String),
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Symbolizer {

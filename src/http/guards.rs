@@ -19,26 +19,33 @@ impl RequestGuard for ApiTokenGuard {
     type User = User;
 
     async fn user(&self, request: &mut Request) -> laravel::Result<Option<User>> {
-        let Some(bearer) = request.bearer_token() else {
-            return Ok(None);
-        };
-
-        let Some(token) = ApiToken::query()
-            .filter(ApiToken::token_hash.eq(tokens::hash(bearer)))
-            .filter(ApiToken::revoked_at.is_null())
-            .filter(ApiToken::expires_at.is_null() | ApiToken::expires_at.gt(laravel::now().timestamp()))
-            .first()
-            .await?
-        else {
-            return Ok(None);
-        };
-
-        laravel::context::add_hidden(TOKEN_ID, token.id);
-        laravel::context::add_hidden(TOKEN_ORGANIZATION_ID, token.organization_id);
-        laravel::context::add_hidden(TOKEN_SCOPES, token.scopes.0.clone());
-
-        User::find(token.user_id).await
+        authenticate_bearer(request).await
     }
+}
+
+/// Resolve an organization-scoped bearer token without going through a route
+/// guard. Returns `None` for a missing, invalid, expired, or revoked token and
+/// publishes the token context for callers that check scopes or organizations.
+pub async fn authenticate_bearer(request: &Request) -> laravel::Result<Option<User>> {
+    let Some(bearer) = request.bearer_token() else {
+        return Ok(None);
+    };
+
+    let Some(token) = ApiToken::query()
+        .filter(ApiToken::token_hash.eq(tokens::hash(bearer)))
+        .filter(ApiToken::revoked_at.is_null())
+        .filter(ApiToken::expires_at.is_null() | ApiToken::expires_at.gt(laravel::now().timestamp()))
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+
+    laravel::context::add_hidden(TOKEN_ID, token.id);
+    laravel::context::add_hidden(TOKEN_ORGANIZATION_ID, token.organization_id);
+    laravel::context::add_hidden(TOKEN_SCOPES, token.scopes.0.clone());
+
+    User::find(token.user_id).await
 }
 
 pub fn token_id() -> laravel::Result<u64> {

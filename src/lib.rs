@@ -14,6 +14,7 @@ pub mod routes;
 pub mod seeders;
 pub mod testing;
 pub mod wcs;
+pub mod wfs;
 pub mod wms;
 
 pub use app::{configure, create};

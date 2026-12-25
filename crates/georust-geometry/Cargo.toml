@@ -11,6 +11,7 @@ publish.workspace = true
 geo.workspace = true
 geo-types.workspace = true
 proj4rs.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 
 [lints]

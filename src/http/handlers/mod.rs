@@ -20,5 +20,6 @@ pub mod settings;
 pub mod styles;
 pub mod wcs;
 pub mod welcome;
+pub mod wfs;
 pub mod wms;
 pub mod workspaces;
